@@ -1,88 +1,90 @@
 # The write path
 
-Transport-independent. These rules hold whether the write leaves as an oBIX
-`PUT`, a BACnet `WriteProperty` or a `BPriorityLevel` call inside a station
-module. Pick the transport in [DECISION.md](DECISION.md); obey this either way.
+For the architecture in [DECISION.md](DECISION.md): stock `obixDriver` export table, Home Assistant as an
+oBIX client, no Niagara module.
 
-## 1. Writability is never inferred
+## 1. Priority: below the station's own logic
 
-`writable: true` means "this will accept a write". It does not mean "writing
-this is sensible". On the reference station 132 of the 303 writable points were
-resettable meter totals — writing `TodaysTotal` corrupts consumption history
-and the energy dashboard derived from it.
+**This section said "default to 8, the manual operator level" in its first draft. That was wrong**, and
+wrong in the dangerous direction. Level 8 is where a station's own operator logic tends to live, and the
+whole point of the arrangement below is that Home Assistant sits *under* the station, not beside it.
 
-- A point gains an **Allow writing** flag, off by default, **independent of
-  Expose**. Seeing a point and driving it are different decisions and get
-  different switches.
-- A **pattern backstop** refuses accumulators outright, anchored matching:
-  `*Total`, `*Yesterday`, `*ThisMonth`, `*Consumption`. Flag or no flag.
-- String metadata (`Name`, `UnitServes`) is never writable from Home
-  Assistant. It reports writable because it is an ordinary property, not
-  because anyone wants HA renaming plant.
-
-## 2. Priority: never 1, default 8 or 10, always explicit
-
-| Level | Convention |
+| Level | Who |
 |---|---|
-| 1 | Manual life safety. **Never written from here.** Safety interlocks live above anything HA does. |
-| 2 | Automatic life safety |
-| 8 | Manual operator — what a person at a panel uses |
-| 10 | Niagara's own oBIX export descriptor default |
-| 16 | Lowest; the oBIX export object's documented default |
+| 1–2 | Life safety. **Never Home Assistant.** |
+| 8 | Manual operator — typically the station's own |
+| 10 | The oBIX export descriptor's own default |
+| **14–15** | **Home Assistant.** Below anything that runs the building. |
+| 16 / fallback | Last resort |
 
-Default to **8**, make it configurable per point, and refuse 1 and 2 in code —
-not in documentation. The station's own logic must stay above anything written
-from Home Assistant.
+Why this is the whole safety story: `PLAN-TWO-WAY.md` refused two-way because a forgotten hold would stop
+the station's schedule working. At level 14 a forgotten hold **cannot** — everything above it still wins,
+and Home Assistant only takes effect when nothing above it is driving. The hazard becomes a drop-down.
 
-## 3. Release is a first-class action, not a footnote
+Two station-side guards come free and should be relied on rather than reimplemented:
 
-A write at a level holds that level until released. **Every writable entity
-ships with a release, and the release is as easy to reach as the write.**
+- The export descriptor creates a **link nub**, so Framework logic cannot contend for Home Assistant's
+  input.
+- Niagara puts the export in **fault** if that level is already linked, so the configuration cannot
+  silently steal the schedule's level.
 
-| Transport | Release |
-|---|---|
-| BACnet | `WriteProperty` of **NULL** at the same priority. Standard, universal. |
-| Niagara module | `auto` action at that level, or override-with-duration that Niagara expires itself |
-| oBIX | **unproven.** No documented operation. Must be established on hardware before any oBIX write ships. |
+Refuse levels 1 and 2 in the client regardless — in code, not in documentation.
 
-If release cannot be proven on a transport, that transport does not get a
-write. This is the gate the prior-art project stopped at, and it stopped for a
-good reason.
+## 2. Prefer a hold that expires itself
 
-## 4. Dead-man release
+Three write targets, in order of preference:
 
-Home Assistant restarts, loses network, and gets upgraded. None of those should
-leave a building held at operator priority.
+| Target | Behaviour | Use when |
+|---|---|---|
+| **`override` op with a `duration`** | Niagara expires it by itself | **Default.** Survives HA being restarted, upgraded or disconnected. |
+| the reserved priority input | holds until released | A value that should persist, e.g. an occupancy setpoint |
+| `set` → the point's **Fallback** | applies only when all 16 inputs are null | A value the station should always be able to overrule |
 
-A held point returns to auto if Home Assistant stops confirming it. The timer
-belongs **on the station side** wherever that is possible — a station-side
-dead-man survives the bridge dying, and an external one does not. This is the
-strongest single argument for option B in [DECISION.md](DECISION.md).
+`override`-with-duration removes the need for a dead-man timer, which is the main reason this architecture
+does not need a station module.
+
+## 3. Release is a first-class action
+
+A writable point's actions are exposed as oBIX ops — *"each action appears as an op"* — so **`auto` at the
+reserved level is the release**, and it is reachable from the client.
+
+Every writable entity ships with a release, and the release is as easy to reach as the write. Derive a
+**held** binary sensor from the point's active level so a card never shows a setpoint as normal while Home
+Assistant is holding it.
+
+## 4. Writability is never inferred
+
+An exported point means "oBIX may write this". It does not mean "writing this is sensible".
+
+- An **Allow writing** flag per point, off by default, **independent of Expose**. Seeing a point and driving
+  it are different decisions and get different switches.
+- A **pattern backstop** refuses accumulators outright, anchored: `*Total`, `*Yesterday`, `*ThisMonth`,
+  `*Consumption`. Flag or no flag. On the prior-art reference station 132 of 303 writable points were
+  resettable meter totals, and writing one corrupts the energy dashboard derived from it.
+- String metadata (`Name`, `UnitServes`) is never written from Home Assistant. It is writable because it is
+  an ordinary property, not because anyone wants HA renaming plant.
 
 ## 5. Write, read back, confirm
 
-Acceptance is not application. A write at a lower priority than an existing
-hold is accepted, returns cleanly, and changes nothing at the output.
+Acceptance is not application. A write at a lower priority than an existing hold is accepted, returns
+cleanly, and changes nothing at the output — which is the normal case here by design.
 
-- Re-read after writing. Surface a mismatch rather than showing the optimistic
-  value.
-- Derive a **held at operator priority** binary sensor from the priority array,
-  so a card never shows a setpoint as normal while HA is holding it.
-- Log every write: point, old value, new value, priority, who asked. A building
-  that moves unexpectedly needs an audit trail.
+- Re-read after writing. Surface a mismatch rather than showing the optimistic value.
+- **Expect "accepted but not applied" to be ordinary**, not an error: if the station is driving the point
+  from above, that is the system working. Show it as *overruled by the station*, not as a failure.
+- Log every write: point, old value, new value, level, who asked. A building that moves unexpectedly needs
+  an audit trail.
 
 ## 6. Prove it small
 
-- A **dry-run mode** that logs what would be written and writes nothing, so
-  bindings can be checked against a live station safely.
-- **One unit first.** 224 air conditioners is not where to discover the
-  priority level was wrong.
-- `check_writability` before anything: per point, report whether it is a
-  writable type, whether the user has write permission, and what the priority
-  array currently holds. On the reference station this alone would have shown
-  that zero of 897 HVAC command points could be written at all.
+- A **dry-run mode** that logs what would be written and writes nothing, so bindings can be checked against
+  a live station safely.
+- **One unit first.** 224 air conditioners is not where to discover the level was wrong.
+- A **writability probe** per point: is it a writable type, is it exported, at what level, does the user have
+  write permission, and what does the priority array currently hold. On the reference station this alone
+  would have shown that nothing had been exported for writing at all.
 
-## Entity mapping, once writes exist
+## Entity mapping
 
 | Point | Becomes |
 |---|---|
@@ -91,7 +93,6 @@ hold is accepted, returns cleanly, and changes nothing at the output.
 | enum, writable | `select`, from the enum range |
 | an `fcu` template's slots | one `climate` — room temp, setpoint, mode, run status |
 
-The prior-art repo already declares `climate` and `fan` features and raises a
-clear error on every setter, deliberately, so that HA shows the real data in
-native cards. When writes land those setters become real and **no entity id or
-attribute name changes** — which makes its read half a good base to build on.
+The prior-art repo already declares `climate` and `fan` features and raises a clear error on every setter,
+deliberately, so HA shows the real data in native cards. When writes land those setters become real and **no
+entity id or attribute name changes** — which is what makes its read half a good base to fork.

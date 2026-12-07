@@ -1,110 +1,132 @@
-# Is oBIX the right protocol?
+# Protocol and architecture decision
 
-**Revised 2026-12-07** after Tobias's correction: *"we could add points to write in the Niagara oBIX
-driver and oBIX HA can write to it. Similar to the Modbus Client driver."*
+**Settled 2026-12-07: stock `obixDriver`, no custom Niagara module.**
 
-That is correct and it changes the verdict. The first draft of this document said oBIX was "the wrong way
-to write a station". That was too strong, and it was wrong for the usual reason — it read the *default*
-export (the whole tree, read-only) as the only export there is.
+Two corrections from Tobias got us here, and both were right:
 
-## The corrected picture
+1. *"We could add points to write in the Niagara oBIX driver and oBIX HA can write to it. Similar to the
+   Modbus Client driver."*
+2. *"Can we use the regular Niagara module instead of developing our own one?"*
 
-oBIX in Niagara has **two** faces, and only the first is what you get for free:
+The answer to both is yes, and the official oBIX driver documentation shipped in
+`$niagara_home/modules/docObix-doc.jar` says so explicitly. Everything below is quoted from it rather than
+inferred.
 
-1. **The implicit tree.** Enable the servlet and the station's points appear under `/obix/config/...`,
-   writability following the point contract and the oBIX user's permissions. This is what the prior-art
-   bridge reads, and on a real station it exported 897 HVAC command points as read-only.
-2. **An export table of descriptors you add deliberately** — `ObixExport` objects, one per point, exactly
-   the way a Modbus server point map is built. Each descriptor advertises a `writePoint` operation, and
-   each carries its **own `priority` property**: Tridium's engineering notes say an oBIX export object's
-   Config tab has *"priority — The priority to be used for writing values at the prioritizedOutput"*
-   (defaulting to 16 for the R2 export objects; the N4 descriptor's op defaults to `level_10`, and levels
-   1–16 are all permitted).
+## How writing actually works
 
-So **writing over oBIX is an engineered, supported path, not a hack.** You add the points you intend to be
-writable, set the level on each, and the oBIX client writes values to them. The Modbus analogy is the right
-mental model and it is the one to design against.
+> *"The ObixNetwork provides a mechanism to **reserve specific inputs** on any writable point
+> (BooleanWritable, EnumWritable, NumericWritable, and StringWritable) in the station for op write access.
+> Configuration is via the **Obix Export Manager** view on the **Exports** folder of the network."*
+>
+> *"a **Discover** button is available in which you discover local writable points in the station"*
+>
+> *"Configure Name and the **Priority level** of the points to expose to oBIX… Points with the Priority
+> (input) you define are **reserved for oBIX clients**. Adding this descriptor automatically creates a link
+> (nub) on the target writable control point, such that **link contention from within the Framework does not
+> occur**."*
+>
+> — `ExposingWritableControlPointsForExt`
 
-## What that does and does not change
+And from the `ObixExport` component reference:
 
-**Changed:** oBIX is viable for two-way on its own. No module to deploy, no second protocol, no licence —
-and it still works on a customer's station where you cannot install anything. That is a big deal and it
-makes the no-module path the default rather than the fallback.
+> *"**While many Framework points allow oBIX clients to write a value to them (each action appears as an
+> op)**, an ObixExport defines a link to the input property of a specific Framework point, at a particular
+> control level."*
+>
+> *"**fault** indicates that a point does not reference a control point, or that **something is already
+> linked into the control point at the priority level specified** in the Priority property."*
 
-**Not changed, and still the crux: release.**
+Four things follow, and together they dissolve the problem this project started with.
 
-- A write lands at the descriptor's level and **holds it until released**. That is the hazard
-  `PLAN-TWO-WAY.md` refused to ship, and it is unaffected by how the point got exported.
-- Niagara clears a hold when the override times out, or when an `auto` action is issued **at that same
-  level**. Nothing in the oBIX servlet is documented as exposing that.
-- There are two candidate routes, and **both need proving on hardware before any write ships**:
-  - **Invoke the point's `auto` action through oBIX.** oBIX `POST` invokes operations, so if the export
-    advertises `auto` (or `override`, which carries a `duration` Niagara expires by itself — `BOverride`
-    has a `duration` property and `BNumericOverride(BRelTime, double)` is a real constructor), release
-    becomes a normal client call and self-expiry comes free.
-  - **Engineer release in the station.** A second exported `BooleanWritable` per device — "HA release" —
-    linked to station logic that calls `auto` at the level. Ugly, more descriptors, and entirely reliable.
+### 1. Discovery is built in
 
-If neither is proven, oBIX still does not get a write, for the same reason as before: **a transport that
-cannot give a point back does not get to take one.**
+There is a **Discover** button. You do not hand-build 672 descriptors for 224 FCUs — the driver enumerates
+every `BooleanWritable`, `EnumWritable`, `NumericWritable` and `StringWritable` in the station and you pick
+from the tree. This was the main cost I attributed to the stock path and it is not real.
 
-**Also not changed:** the priority is fixed per descriptor, not chosen per write. On reflection that is a
-**feature**. Home Assistant cannot ask for level 1. The engineer who knows the plant sets the level in the
-station, and the bridge can only supply a value. That is a better safety property than BACnet's, where the
-client names the priority on every write.
+### 2. Home Assistant gets its own reserved priority input
 
-## The alternatives, with that correction applied
+The descriptor creates a link nub, so **Framework logic cannot contend for that level**, and Niagara puts
+the export in **fault** if the level is already linked. You cannot accidentally give Home Assistant the
+level the station's own schedule is using — the station refuses the configuration.
 
-| Option | Writes | Priority | Release | Station work | Works on a station you don't own |
-|---|---|---|---|---|---|
-| **oBIX implicit tree** | contract + permissions only | fixed, uncontrolled | ✗ | none | ✓ |
-| **oBIX export table** | ✓ per added descriptor | **set per descriptor, in the station** | needs proving (`auto` op, or engineered) | per-point, Modbus-like | ✓ |
-| **BACnet/IP** | WriteProperty | client names it per write | ✓ NULL write — standard, universal | export table | ✓ |
-| **Niagara MQTT driver** | subscribe points | engineered per point | engineered | per-point + licence | ✗ |
-| **JSON Toolkit** `SetPointHandler` | writes a named slot | ✓ target `in8` directly | write null to the slot | licence | ✗ |
-| **Own Niagara module** | full Baja API | any level, per point | native `auto` + duration | deploy a signed module | ✗ |
+### 3. Release is already available — `auto` is an oBIX op
 
-BACnet's edge is now narrower than the first draft claimed: its advantage is that release is *proven and
-universal*, not that oBIX cannot write. If the oBIX `auto` route works, oBIX wins on simplicity.
+*"each action appears as an op."* A writable point's actions — `set`, `auto`, `override`,
+`emergencyAuto`, `emergencyOverride` — are exposed to oBIX clients. So:
 
-## Recommendation
+- **Release** is invoking `auto` at that level. It exists; it is not a gap.
+- **`override` with a duration** is also an op, and `BOverride` carries a `duration` that Niagara expires by
+  itself (`BNumericOverride(BRelTime, double)` is a real constructor in 4.15). A hold that expires on its own
+  is a hold that survives Home Assistant being restarted or upgraded.
 
-**Prove the oBIX release path first. It is cheap, and it decides everything downstream.**
+This was the one unknown that justified a custom module. It is answered.
 
-One station, one `NumericWritable`, one export descriptor at level 10:
+### 4. The hazard is a configuration choice, not a protocol problem
 
-1. Write a value. Confirm it lands and that `getActiveLevel()` reports level 10.
-2. Try to invoke `auto` over oBIX. Does the descriptor advertise it? Does `POST` to it release the level?
-3. Try `override` with a `duration`. Does Niagara expire it by itself?
-4. Try writing a null-status value to the descriptor. What happens?
+`PLAN-TWO-WAY.md` refused two-way because *"a point held from Home Assistant looks normal in the BMS while
+the station's own schedule quietly stops working."* That is true **only if Home Assistant's level sits above
+the station's own logic.**
 
-That is an afternoon on a bench JACE and it collapses the option space:
+So don't put it there. **Give oBIX a level BELOW the station's logic** — station schedule at 8, Home
+Assistant at 14 or 15, fallback beneath. Then:
 
-- **If `auto` or `override`-with-duration works over oBIX** → build the oBIX export-table bridge. No
-  module, no BACnet, works everywhere, self-expiring holds. This becomes the whole project.
-- **If it does not** → the station has to participate in release regardless, and at that point a signed
-  Genesis module is less work than engineering a release point per device *and* strictly better: discovery
-  by query instead of a tree walk, push instead of polling, any level per point, native release, and a
-  **station-side dead-man** that survives the bridge dying. Nothing external can offer that last one.
+- The station's own logic always wins. Home Assistant acts only when nothing above it is driving.
+- A hold Home Assistant forgot to release **cannot break the building** — it is beneath everything that runs
+  it.
+- The station enforces the arrangement, because a colliding level faults the export.
 
-The module scaffold already in this repo (`GenesisHaBridge/`) is not wasted either way — the write rules in
-[WRITE-PATH.md](WRITE-PATH.md) are transport-independent, and the module remains the right answer for
-Genesis-controlled sites even if oBIX turns out to be enough for customer ones.
+That is a better safety property than anything a bridge could implement, and it is one drop-down.
 
-## What is true regardless of transport
+## Decision
 
-Phase 0 of the prior-art plan still comes first, and the export table is now the answer to it: on the
-reference station **nothing worth writing was writable**, because nothing had been exported for writing. A
-`checkWritability` probe that reports, per point, whether it is a writable type, whether the user has write
-permission, and what the priority array currently holds, is the first useful thing to build on any path.
+**Stock `obixDriver` export table + a Home Assistant integration. No custom Niagara module.**
+
+| | |
+|---|---|
+| Station side | `ObixServer.Enabled = true`; `Exports` folder; Discover; one descriptor per writable point at a level **below** station logic |
+| Write | oBIX write to the reserved input, or the point's `override` op with a duration |
+| Release | the point's `auto` op |
+| HA side | fork [`rellis-erigon/Niagara--HA`](https://github.com/rellis-erigon/Niagara--HA) (MIT) and add the write path its `ObixClient` never had |
+| Niagara module | **not needed** |
+
+Nothing to deploy to a JACE, nothing to sign, no BACnet, no MQTT broker, works on a customer's station, and
+one protocol for reads, writes, histories and alarms.
+
+### The one real caveat: the licence
+
+> *"To support an oBIX server, the obixDriver license must contain the attribute **`export=true`** and be
+> licensed for the **web** feature."*
+>
+> — `LicenseRequirement-OBIXDriver`
+
+The oBIX **client** comes with the `obixDriver` feature; the **server** needs `export=true`. Check this per
+site before promising two-way, because it is the one thing that can stop this architecture dead and it is
+invisible until you try. If a customer's JACE lacks it, the fallbacks are BACnet (stock `bacnet` driver,
+release by NULL write) or, on a Genesis-controlled site, the module.
+
+## What happened to the module
+
+`GenesisHaBridge/` stays in the repository, scaffolded and building, but it is **parked**. Its only
+remaining advantage was a station-side dead-man release, and that is no longer needed: a level below station
+logic cannot hurt the building, and `override`-with-duration expires by itself. It is worth keeping for a
+site with no oBIX export licence, or if query-based discovery and push-instead-of-poll ever become worth a
+signed module on their own. It is not worth building to get two-way control.
+
+## What is still worth proving on a bench
+
+Not the architecture — that is decided. Only the request shapes, so the HA client is written against
+observed behaviour rather than a guess: see [BENCH-RELEASE-TEST.md](BENCH-RELEASE-TEST.md), now a short
+confirmation rather than an investigation.
 
 ## Sources
 
-- [rellis-erigon/Niagara--HA](https://github.com/rellis-erigon/Niagara--HA) — prior art, and its `PLAN-TWO-WAY.md`
-- [UsamaIqbal0304/obix-mcp](https://github.com/UsamaIqbal0304/obix-mcp) — `BObixExport`'s `writePoint` op and its `priority` default of `level_10`, derived from the shipped Niagara 4.15 jars; the author states it was never run against a JACE
-- [Niagara Engineering Notes](https://downloads.onesight.solutions/Tridium/Niagara%204%20Documents/niagara_engineering_notes_8-7-2025.pdf) — oBIX export object `priority`, defaults to 16
+- **`$niagara_home/modules/docObix-doc.jar`** — the official oBIX driver guide, 4.15.1.16:
+  `ExposingWritableControlPointsForExt`, `obixDriver-ObixExport`, `EnablingAnOBIXServer`,
+  `LicenseRequirement-OBIXDriver`. Everything decisive above is from here.
+- Niagara 4.15.1.16 javadoc, `javax.baja.control` / `.util` / `javax.baja.status` —
+  `BIWritablePoint.getInProperty(BPriorityLevel)`, `BStatusValue.setStatusNull(boolean)`,
+  `BNumericOverride(BRelTime, double)`, `BOverride.duration`
+- [rellis-erigon/Niagara--HA](https://github.com/rellis-erigon/Niagara--HA) — the read bridge to fork, and its `PLAN-TWO-WAY.md`
 - [Niagara 4 components: slots, facets, links and the priority array](https://ilovebms.com/articles/niagara-4-components-slots-facets/) — priority scan, null handling, fallback
-- Niagara 4.15.1.16 javadoc, `javax.baja.control` / `javax.baja.control.util` / `javax.baja.status` — `BIWritablePoint.getInProperty(BPriorityLevel)`, `BStatusValue.setStatusNull(boolean)`, `BNumericOverride(BRelTime, double)`, `BOverride.duration`
-- [Niagara JSON Toolkit Guide](https://downloads.onesight.solutions/Tridium/Niagara%204%20Documents/niagara_json_toolkit_guide_8-7-2025.pdf) — `SetPointHandler`, `runAsUser`, write slot
-- [Morrine74/ha-bacnet](https://github.com/Morrine74/ha-bacnet) — `bacnet.write_property` with priority 1–16
-- [CervezaStallone/Home-Assistant-BACnet-integration #236](https://github.com/CervezaStallone/Home-Assistant-BACnet-integration/issues/236) — priority slot vs `Relinquish_Default`
+- [Morrine74/ha-bacnet](https://github.com/Morrine74/ha-bacnet) — the BACnet fallback, should a site lack the oBIX export licence
