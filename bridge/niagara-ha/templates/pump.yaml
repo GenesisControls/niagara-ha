@@ -1,0 +1,49 @@
+id: pump
+name: Pump
+description: Pump with run status, fault and optional speed
+icon: mdi:pump
+
+device_match: ["*pump*"]
+
+slots:
+  - key: run_status
+    name: Run Status
+    required: true
+    device_class: running
+    point_types: [boolean, enum, integer, numeric]
+    match: ["*run*status*", "*run*", "sts", "*_sts", "*on*off*", "*enable*"]
+
+  - key: fault
+    name: Fault
+    device_class: problem
+    point_types: [boolean, enum, integer, numeric]
+    match: ["*fault*", "*alarm*", "*trip*", "*fail*"]
+
+  - key: speed
+    name: Speed
+    state_class: measurement
+    units: ["%", Hz]
+    point_types: [numeric, integer]
+    match: ["*speed*", "*spd*", "*inverter*output*", "*vfd*", "*freq*"]
+    validation: {min: 0, max: 100}
+
+  - key: pressure
+    name: Pressure
+    device_class: pressure
+    state_class: measurement
+    units: [kPa, Pa, psi, bar, mbar]
+    point_types: [numeric, integer]
+    match: ["*press*", "*psi*"]
+
+card:
+  type: entities
+  title: "{{device_name}}"
+  entities:
+    - entity: "{{slot.run_status}}"
+      name: Running
+    - entity: "{{slot.speed}}"
+      name: Speed
+    - entity: "{{slot.pressure}}"
+      name: Pressure
+    - entity: "{{slot.fault}}"
+      name: Fault

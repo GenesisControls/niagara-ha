@@ -1,0 +1,151 @@
+generate_card:
+  name: Generate device card
+  description: >-
+    Build a Lovelace card for a typed Niagara device. The device's template
+    declares which slot goes where; this resolves those slots to the entity
+    ids they became and returns ready-to-paste YAML.
+  fields:
+    device:
+      name: Device
+      description: >-
+        The device folder path, exactly as shown in the add-on's Devices view
+        (for example Station1/BMS/HVAC/AC/Rooms/$411).
+      required: true
+      example: Station1/BMS/HVAC/AC/Rooms/$411
+      selector:
+        text:
+
+fix_statistics_units:
+  name: Fix statistics units
+  description: >-
+    Rewrite long-term statistics metadata to match the unit each entity now
+    reports. When a point's unit changes, Home Assistant stops recording for
+    it and logs a conflict — the meter simply goes flat on the energy
+    dashboard with nothing said about why.
+  fields:
+    dry_run:
+      name: Dry run
+      description: Report what would change without changing anything.
+      required: false
+      default: false
+      selector:
+        boolean:
+
+repair_meter_resets:
+  name: Repair false meter resets
+  description: >-
+    Find hours where a running total briefly dipped and Home Assistant
+    counted the meter's whole lifetime again as new consumption, and take
+    that excess back out of the statistics. Runs as a dry run unless told
+    otherwise; findings are logged and returned.
+  fields:
+    entity_id:
+      name: Entity
+      description: Only this meter. Leave empty for every Niagara meter.
+      required: false
+      selector:
+        entity:
+          integration: niagara
+          domain: sensor
+    days:
+      name: Days
+      description: How far back to look.
+      required: false
+      default: 90
+      selector:
+        number:
+          min: 1
+          max: 3650
+    dry_run:
+      name: Dry run
+      description: Report what would change without changing anything.
+      required: false
+      default: true
+      selector:
+        boolean:
+
+run_diagnostics:
+  name: Run diagnostics
+  description: >-
+    Return the add-on's full diagnostics report — stale points, suspicious
+    bindings, meters that cannot reach the energy dashboard. The same checks
+    the add-on's Diagnostics view shows, in a form an automation can act on.
+
+rescan:
+  name: Re-scan points
+  description: >-
+    Rediscover points from the Niagara station. Points added in Niagara do
+    not appear here until something goes looking; this asks the add-on to
+    look now rather than waiting for a reconnect. Rediscovery starts within
+    one poll interval.
+
+generate_cards:
+  name: Generate all device cards
+  description: >-
+    Every published device's card in one call, each with the area it sits
+    in. Intended for the dashboard strategy, which lays cards out by area.
+  fields:
+    area:
+      name: Area
+      description: Limit to one area id. Omit for every area.
+      required: false
+      selector:
+        text:
+
+sync_history:
+  name: Sync trend logs
+  description: >-
+    Import the station's trend logs into Home Assistant's long-term
+    statistics, for the trends switched on in the add-on's History screen.
+    Each run is bounded, so a station holding years of trend catches up over
+    several runs; call this to move it along rather than waiting for the
+    timer. Only measurement sensors are imported — a cumulative total needs
+    a sum that cannot be derived from a window of samples.
+  fields:
+    history:
+      name: Trend log
+      description: >-
+        Sync only this one trend log, named as the History screen shows it.
+        Leave empty to sync all of them.
+      required: false
+      example: Station1/AHU1_SupplyTemp
+      selector:
+        text:
+
+learn_areas:
+  name: Learn area rules
+  description: >-
+    Propose rules mapping Niagara folders to Home Assistant areas, learned
+    from the areas you have already assigned by hand. Those assignments are
+    the real knowledge about the building, so the rules are derived from
+    them rather than from path segments. Returns the proposed rules without
+    saving unless you ask it to.
+  fields:
+    save:
+      name: Save them
+      description: >-
+        Write the proposed rules to the add-on, replacing any existing ones.
+        Leave this off to see what it would propose first.
+      required: false
+      default: false
+      selector:
+        boolean:
+
+apply_areas:
+  name: Apply area rules
+  description: >-
+    Move devices into the areas the add-on's rules give them. Only touches
+    devices with no area, or sitting in an area named after the Niagara
+    station — the useless default from when the area was a depth number.
+    An area you chose yourself is never overwritten. Reports what it would
+    do unless you turn the dry run off.
+  fields:
+    dry_run:
+      name: Dry run
+      description: >-
+        Report the changes without making them. On by default, because this
+        moves every device on the station.
+      required: false
+      default: true
+      selector:
+        boolean:

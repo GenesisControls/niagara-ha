@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Niagara BMS Add-on Connection",
+        "description": "Enter the URL of the Niagara BMS add-on. Install the add-on first, then configure it with your Niagara station details.",
+        "data": {
+          "addon_url": "Add-on URL",
+          "device_name": "Device name prefix",
+          "scan_interval": "Poll interval (seconds)",
+          "area_depth": "Area mapping depth (folder level for HA areas)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to Niagara BMS add-on. Check the URL and ensure the add-on is running.",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This Niagara BMS add-on is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Niagara BMS Settings",
+        "data": {
+          "scan_interval": "Poll interval (seconds)",
+          "device_name": "Device name prefix",
+          "area_depth": "Area mapping depth",
+          "device_name_depth": "Device name depth",
+          "auto_repair_meter_resets": "Automatically repair false meter resets"
+        },
+        "data_description": {
+          "auto_repair_meter_resets": "Every few hours, find hours where a meter's statistics jumped by its whole lifetime total after a bad reading, and take the excess back out."
+        }
+      }
+    }
+  },
+  "issues": {
+    "version_drift": {
+      "title": "Niagara add-on and integration versions differ",
+      "description": "{title}\n\n{detail}\n\n**What to do:** {action}"
+    },
+    "decreasing_totals": {
+      "title": "{count} running totals have gone backwards",
+      "description": "{detail}\n\n**What to do:** {action}\n\nThe add-on's Diagnostics view lists which ones and how often."
+    },
+    "resetting_totals": {
+      "title": "{count} running totals are bound to a resetting register",
+      "description": "{detail}\n\n**What to do:** {action}"
+    },
+    "energy_ineligible": {
+      "title": "{count} meters cannot go on the energy dashboard",
+      "description": "{detail}\n\n**What to do:** {action}"
+    },
+    "statistics_unit_conflict": {
+      "title": "{count} entities have statistics recorded under an old unit",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Rewrite the recorded statistics units",
+            "description": "{count} entities report a unit that differs from the one their long-term statistics were recorded under. Home Assistant stops recording when that happens, so these meters go flat on the energy dashboard with nothing said about why.\n\nThis rewrites the statistics metadata to the unit each entity now reports. History is kept; only the unit recorded against it changes.",
+            "submit": "Rewrite the units"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1079 @@
+{
+  "generated": "2026-10-22",
+  "faceplates": [
+    {
+      "id": "av-room-controller",
+      "name": "AV Room Controller",
+      "card": "room-controller-card",
+      "description": "A room at a glance: source, display power, volume and mute, with mic, fault and online indicators. Bind whichever joins carry them.",
+      "emulates": null,
+      "pages": [],
+      "roles": [
+        "display_power",
+        "fault",
+        "mic_live",
+        "mute",
+        "online",
+        "source",
+        "volume"
+      ]
+    },
+    {
+      "id": "circulation-pump-set",
+      "name": "Circulation Pump Set",
+      "card": "plant-equipment-card",
+      "description": "Circulator set, one to four pumps, hot or chilled service. The service recolours the pipework rather than needing a second drawing.",
+      "emulates": "Hot or chilled water circulation pump set",
+      "pages": [],
+      "roles": [
+        "common_fault",
+        "flow_temp",
+        "pump1_current",
+        "pump1_fault",
+        "pump1_run",
+        "pump2_current",
+        "pump2_fault",
+        "pump2_run",
+        "pump3_current",
+        "pump3_fault",
+        "pump3_run",
+        "pump4_current",
+        "pump4_fault",
+        "pump4_run",
+        "return_temp"
+      ],
+      "options": [
+        {
+          "key": "pumps",
+          "label": "Pumps",
+          "type": "number",
+          "min": 1,
+          "max": 4,
+          "default": 2
+        },
+        {
+          "key": "service",
+          "label": "Service (0 hot, 1 cold)",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "default": 0
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "common_fault",
+        "flow_temp",
+        "pump1_current",
+        "pump1_fault",
+        "pump1_run",
+        "pump2_current",
+        "pump2_fault",
+        "pump2_run",
+        "return_temp"
+      ]
+    },
+    {
+      "id": "circutor-cvm-e3-mini",
+      "name": "Circutor CVM-E3-MINI",
+      "card": "bms-meter-card",
+      "description": "Panel-mount three-phase analyser: negative LCD with three stacked values, magnitude and unit to the right, four-key bezel.",
+      "emulates": "Circutor CVM-E3-MINI-WiEth",
+      "pages": [
+        "power",
+        "volts",
+        "amps",
+        "energy"
+      ],
+      "roles": [
+        "apparent_power",
+        "current_l1",
+        "current_l2",
+        "current_l3",
+        "energy_total",
+        "power_factor",
+        "power_total",
+        "reactive_power",
+        "volts_l1",
+        "volts_l2",
+        "volts_l3"
+      ]
+    },
+    {
+      "id": "compound-meter",
+      "name": "Compound Water Meter",
+      "card": "bms-meter-card",
+      "description": "Two registers on one body — main turbine and low-flow bypass — kept apart, because a bypass climbing alone is how a leak shows.",
+      "emulates": "Compound water meter with main and bypass registers",
+      "pages": [],
+      "roles": [
+        "bypass_total",
+        "flow_rate",
+        "volume_total"
+      ]
+    },
+    {
+      "id": "daikin-brc1e63",
+      "name": "Daikin BRC1E63",
+      "card": "hvac-controller-card",
+      "description": "Wired navigation controller: landscape LCD with mode, clock, set point and room temperature, over four pill keys and a navigation pad.",
+      "emulates": "Daikin BRC1E63 / BRC1E53 navigation remote controller",
+      "pages": [],
+      "roles": [
+        "clock",
+        "fan_speed",
+        "hvac_action",
+        "hvac_mode",
+        "room_temp",
+        "setpoint"
+      ]
+    },
+    {
+      "id": "daikin-brc1h63k",
+      "name": "Daikin BRC1H63K (Madoka)",
+      "card": "hvac-controller-card",
+      "description": "Round wall controller with an illuminated status ring and a dark display. Mode, room temperature and three touch keys.",
+      "emulates": "Daikin BRC1H63K Madoka",
+      "pages": [],
+      "roles": [
+        "fan_speed",
+        "hvac_mode",
+        "room_temp",
+        "setpoint",
+        "swing"
+      ]
+    },
+    {
+      "id": "daikin-brc2e61",
+      "name": "Daikin BRC2E61",
+      "card": "hvac-controller-card",
+      "description": "Simplified wired controller: a small central display surrounded by large flat keys for power, temperature, fan and louvre.",
+      "emulates": "Daikin BRC2E61 simplified remote controller",
+      "pages": [],
+      "roles": [
+        "fan_speed",
+        "hvac_mode",
+        "room_temp",
+        "setpoint"
+      ]
+    },
+    {
+      "id": "daikin-brc315d7",
+      "name": "Daikin BRC315D7",
+      "card": "hvac-controller-card",
+      "description": "Schedule controller, cover closed: wide segmented display with timer rows, temperature and mode icons.",
+      "emulates": "Daikin BRC315D7 schedule remote controller",
+      "pages": [],
+      "roles": [
+        "hvac_mode",
+        "room_temp",
+        "setpoint"
+      ]
+    },
+    {
+      "id": "dial-water-meter",
+      "name": "Dial Water Meter",
+      "card": "bms-meter-card",
+      "description": "Domestic dial face: an odometer window for whole cubic metres and a single sweep hand for the lowest decade.",
+      "emulates": "Single-jet dial-face water meter",
+      "pages": [],
+      "roles": [
+        "flow_rate",
+        "volume_total"
+      ]
+    },
+    {
+      "id": "din-3phase-analyser",
+      "name": "DIN-rail 3-phase analyser",
+      "card": "bms-meter-card",
+      "description": "Portrait DIN-mounted analyser with a stacked per-phase display. Generic to the form factor, not modelled on a specific product.",
+      "emulates": null,
+      "pages": [
+        "volts",
+        "amps",
+        "power"
+      ],
+      "roles": [
+        "current_l1",
+        "current_l2",
+        "current_l3",
+        "energy_total",
+        "power_factor",
+        "power_total",
+        "volts_l1",
+        "volts_l2",
+        "volts_l3"
+      ]
+    },
+    {
+      "id": "exhaust-fan",
+      "name": "Exhaust Fan",
+      "card": "plant-equipment-card",
+      "description": "Exhaust fan discharging to atmosphere, air drawn upward.",
+      "emulates": "Axial exhaust fan",
+      "pages": [],
+      "roles": [
+        "fault",
+        "flow",
+        "run",
+        "speed"
+      ]
+    },
+    {
+      "id": "fcu-unit",
+      "name": "Fan Coil Unit",
+      "card": "hvac-controller-card",
+      "description": "Compact status tile for a BMS fan coil: room against setpoint, mode, fan and alarm. Built to tile, because sites have hundreds.",
+      "emulates": "Generic BMS fan coil unit",
+      "pages": [],
+      "roles": [
+        "fan_speed",
+        "fault",
+        "hvac_mode",
+        "room_temp",
+        "run",
+        "setpoint"
+      ]
+    },
+    {
+      "id": "generic-3phase",
+      "name": "Generic 3-phase meter",
+      "card": "bms-meter-card",
+      "description": "Single-page readout for boards where the physical meter is unknown.",
+      "emulates": null,
+      "pages": [],
+      "roles": [
+        "energy_total",
+        "power_factor",
+        "power_total",
+        "volts_l1",
+        "volts_l2",
+        "volts_l3"
+      ]
+    },
+    {
+      "id": "generic-fip",
+      "name": "Fire Indicator Panel (schematic)",
+      "card": "fire-panel-card",
+      "description": "Zone and status mimic of a fire panel as the BMS sees it. Schematic on purpose — it must never be mistaken for the panel itself.",
+      "emulates": "Generic fire indicator panel (not a specific make)",
+      "pages": [],
+      "roles": [
+        "brigade_signal",
+        "fault",
+        "fire_alarm",
+        "isolate",
+        "power",
+        "zone10_alarm",
+        "zone11_alarm",
+        "zone12_alarm",
+        "zone13_alarm",
+        "zone14_alarm",
+        "zone15_alarm",
+        "zone16_alarm",
+        "zone17_alarm",
+        "zone18_alarm",
+        "zone19_alarm",
+        "zone1_alarm",
+        "zone20_alarm",
+        "zone21_alarm",
+        "zone22_alarm",
+        "zone23_alarm",
+        "zone24_alarm",
+        "zone2_alarm",
+        "zone3_alarm",
+        "zone4_alarm",
+        "zone5_alarm",
+        "zone6_alarm",
+        "zone7_alarm",
+        "zone8_alarm",
+        "zone9_alarm"
+      ],
+      "options": [
+        {
+          "key": "zones",
+          "label": "Zones",
+          "type": "number",
+          "min": 0,
+          "max": 24,
+          "default": 8
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "brigade_signal",
+        "fault",
+        "fire_alarm",
+        "isolate",
+        "power",
+        "zone1_alarm",
+        "zone2_alarm",
+        "zone3_alarm",
+        "zone4_alarm",
+        "zone5_alarm",
+        "zone6_alarm",
+        "zone7_alarm",
+        "zone8_alarm"
+      ]
+    },
+    {
+      "id": "hot-water-unit",
+      "name": "Hot Water Unit",
+      "card": "plant-equipment-card",
+      "description": "Calorifier set with flow and return drawn separately — the pair of temperatures is the diagnosis. One unit or a duty/standby pair.",
+      "emulates": "Calorifier / plate hot water unit",
+      "pages": [],
+      "roles": [
+        "common_fault",
+        "flow_temp",
+        "return_temp",
+        "setpoint",
+        "unit1_fault",
+        "unit1_run",
+        "unit1_tank_temp",
+        "unit2_fault",
+        "unit2_run",
+        "unit2_tank_temp"
+      ],
+      "options": [
+        {
+          "key": "units",
+          "label": "Units",
+          "type": "number",
+          "min": 1,
+          "max": 2,
+          "default": 1
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "common_fault",
+        "flow_temp",
+        "return_temp",
+        "setpoint",
+        "unit1_fault",
+        "unit1_run",
+        "unit1_tank_temp"
+      ]
+    },
+    {
+      "id": "indoor-unit",
+      "name": "Indoor Unit (full status)",
+      "card": "hvac-controller-card",
+      "description": "Every point an indoor unit reports: room against setpoint, what it is doing as well as what it is set to, the manufacturer's fault code, and lamps for run, alarm, filter, compressor, fan, heater, comms, eco and forced thermostat off, with keys for setpoint, on/off and clearing the filter sign, and drop-downs for mode and fan speed. For one unit you are looking into, where fcu-unit is for two hundred in a grid.",
+      "emulates": "Generic VRV or BMS indoor unit",
+      "pages": [
+        "status",
+        "more"
+      ],
+      "roles": [
+        "central_rejected",
+        "comms",
+        "compressor",
+        "energy_saving",
+        "energy_total",
+        "fan_running",
+        "fan_speed",
+        "fault",
+        "fault_code",
+        "filter",
+        "filter_reset",
+        "forced_off",
+        "gas_total",
+        "heater",
+        "hvac_action",
+        "hvac_mode",
+        "lock_mode",
+        "lock_power",
+        "lock_setpoint",
+        "room_temp",
+        "run",
+        "setpoint",
+        "swing",
+        "thermo_off",
+        "ventilation_amount",
+        "ventilation_mode"
+      ]
+    },
+    {
+      "id": "lcd-water-meter",
+      "name": "LCD Water Meter",
+      "card": "bms-meter-card",
+      "description": "Electronic register: cumulative total, instantaneous flow and a battery bar, on a grey-green LCD.",
+      "emulates": "Battery-powered electronic water meter",
+      "pages": [],
+      "roles": [
+        "battery",
+        "flow_rate",
+        "volume_total"
+      ]
+    },
+    {
+      "id": "multijet-water-register",
+      "name": "Multi-jet water register",
+      "card": "bms-meter-card",
+      "description": "Mechanical register: seven-digit odometer over four sweep dials, all reading one cumulative total.",
+      "emulates": "Multi-jet mechanical water meter register",
+      "pages": [],
+      "roles": [
+        "volume_total"
+      ]
+    },
+    {
+      "id": "pool-plant",
+      "name": "Pool Plant",
+      "card": "plant-equipment-card",
+      "description": "Pool heating and circulation. Water temperature is the hero; heater, solar and filter pump explain why it is what it is. Read-only — stack the mode selects and setpoint numbers underneath, which Home Assistant's own rows do better than a drawing. Pair with a water meter faceplate for consumption.",
+      "emulates": "Pool chlorinator / heat pump controller",
+      "pages": [],
+      "roles": [
+        "fault",
+        "filter_pump",
+        "heater",
+        "heater_setpoint",
+        "pool_mode",
+        "pump_mode",
+        "solar",
+        "solar_setpoint",
+        "water_temp"
+      ]
+    },
+    {
+      "id": "qsys-zone-rack",
+      "name": "Q-SYS Zone Rack",
+      "card": "audio-zone-card",
+      "description": "One strip per audio zone: level bar in dB, mute with an indicator, and trim keys. Widens to the number of zones you set.",
+      "emulates": "Q-SYS zone outputs",
+      "pages": [],
+      "roles": [
+        "zone10_mute",
+        "zone10_volume",
+        "zone11_mute",
+        "zone11_volume",
+        "zone12_mute",
+        "zone12_volume",
+        "zone13_mute",
+        "zone13_volume",
+        "zone14_mute",
+        "zone14_volume",
+        "zone15_mute",
+        "zone15_volume",
+        "zone16_mute",
+        "zone16_volume",
+        "zone1_mute",
+        "zone1_volume",
+        "zone2_mute",
+        "zone2_volume",
+        "zone3_mute",
+        "zone3_volume",
+        "zone4_mute",
+        "zone4_volume",
+        "zone5_mute",
+        "zone5_volume",
+        "zone6_mute",
+        "zone6_volume",
+        "zone7_mute",
+        "zone7_volume",
+        "zone8_mute",
+        "zone8_volume",
+        "zone9_mute",
+        "zone9_volume"
+      ],
+      "options": [
+        {
+          "key": "zones",
+          "label": "Zones",
+          "type": "number",
+          "min": 1,
+          "max": 16,
+          "default": 4
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "zone1_mute",
+        "zone1_volume",
+        "zone2_mute",
+        "zone2_volume",
+        "zone3_mute",
+        "zone3_volume",
+        "zone4_mute",
+        "zone4_volume"
+      ]
+    },
+    {
+      "id": "schneider-pm2200",
+      "name": "Schneider EasyLogic PM2200",
+      "card": "bms-meter-card",
+      "description": "Square panel-mount analyser: pale LCD with a title band, four labelled rows and a soft-key legend over four push keys.",
+      "emulates": "Schneider Electric EasyLogic PM2200",
+      "pages": [
+        "summary",
+        "amps",
+        "volts",
+        "power"
+      ],
+      "roles": [
+        "current_avg",
+        "current_l1",
+        "current_l2",
+        "current_l3",
+        "energy_total",
+        "power_factor",
+        "power_l1",
+        "power_l2",
+        "power_l3",
+        "power_total",
+        "volts_avg",
+        "volts_l1",
+        "volts_l2",
+        "volts_l3"
+      ]
+    },
+    {
+      "id": "smart-water-meter",
+      "name": "Smart Water Meter",
+      "card": "bms-meter-card",
+      "description": "Electronic register with the flags these meters raise: leak, reverse flow and battery. Clear annunciators show nothing, not dashes.",
+      "emulates": "Smart water meter with leak and reverse-flow detection",
+      "pages": [],
+      "roles": [
+        "alarm",
+        "battery",
+        "flow_rate",
+        "reverse_flow",
+        "volume_total"
+      ]
+    },
+    {
+      "id": "storage-tanks",
+      "name": "Water Storage Tanks",
+      "card": "plant-equipment-card",
+      "description": "One to four storage tanks side by side against a shared scale, because a tank farm is read by comparing tanks. High-level alarms sit at the top of each tank where the float is. Roles are tank1_level, tank1_high_alarm, tank1_low_alarm and so on, plus a shared pressure.",
+      "emulates": "Cold water storage tank set",
+      "pages": [],
+      "roles": [
+        "common_fault",
+        "fill_valve",
+        "pressure",
+        "tank1_high_alarm",
+        "tank1_level",
+        "tank1_low_alarm",
+        "tank2_high_alarm",
+        "tank2_level",
+        "tank2_low_alarm",
+        "tank3_high_alarm",
+        "tank3_level",
+        "tank3_low_alarm",
+        "tank4_high_alarm",
+        "tank4_level",
+        "tank4_low_alarm"
+      ],
+      "options": [
+        {
+          "key": "tanks",
+          "label": "Tanks",
+          "type": "number",
+          "min": 1,
+          "max": 4,
+          "default": 2
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "common_fault",
+        "fill_valve",
+        "pressure",
+        "tank1_high_alarm",
+        "tank1_level",
+        "tank1_low_alarm",
+        "tank2_high_alarm",
+        "tank2_level",
+        "tank2_low_alarm"
+      ]
+    },
+    {
+      "id": "supply-fan-left",
+      "name": "Supply Fan — in from left",
+      "card": "plant-equipment-card",
+      "description": "Supply fan with the duct entering from the left. Arrows follow the air, so the mimic cannot be read backwards.",
+      "emulates": "Centrifugal supply fan",
+      "pages": [],
+      "roles": [
+        "fault",
+        "filter_dp",
+        "flow",
+        "run",
+        "speed"
+      ]
+    },
+    {
+      "id": "supply-fan-right",
+      "name": "Supply Fan — in from right",
+      "card": "plant-equipment-card",
+      "description": "Supply fan with the duct entering from the right. Arrows follow the air, so the mimic cannot be read backwards.",
+      "emulates": "Centrifugal supply fan",
+      "pages": [],
+      "roles": [
+        "fault",
+        "filter_dp",
+        "flow",
+        "run",
+        "speed"
+      ]
+    },
+    {
+      "id": "supply-fan-top",
+      "name": "Supply Fan — in from top",
+      "card": "plant-equipment-card",
+      "description": "Supply fan with the duct entering from the top. Arrows follow the air, so the mimic cannot be read backwards.",
+      "emulates": "Centrifugal supply fan",
+      "pages": [],
+      "roles": [
+        "fault",
+        "filter_dp",
+        "flow",
+        "run",
+        "speed"
+      ]
+    },
+    {
+      "id": "underbench-freezer",
+      "name": "Under-bench Freezer",
+      "card": "plant-equipment-card",
+      "description": "Under-counter freezer, 1-6 doors or 1-8 drawers. Temperature against its -26 to -12 °C band is the primary reading; door, compressor and alarm are lamps. Doors and drawers are drawn to identify the cabinet, not bound separately — a real unit has one door switch for the whole thing.",
+      "emulates": "Under-counter commercial freezer",
+      "pages": [],
+      "roles": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ],
+      "options": [
+        {
+          "key": "doors",
+          "label": "Doors",
+          "type": "number",
+          "min": 0,
+          "max": 6,
+          "default": 2
+        },
+        {
+          "key": "drawers",
+          "label": "Drawers",
+          "type": "number",
+          "min": 0,
+          "max": 8,
+          "default": 0
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ]
+    },
+    {
+      "id": "underbench-fridge",
+      "name": "Under-bench Fridge",
+      "card": "plant-equipment-card",
+      "description": "Under-counter refrigerator, 1-6 doors or 1-8 drawers. Temperature against its 0 to 8 °C band is the primary reading; door, compressor and alarm are lamps. Doors and drawers are drawn to identify the cabinet, not bound separately — a real unit has one door switch for the whole thing.",
+      "emulates": "Under-counter commercial refrigerator",
+      "pages": [],
+      "roles": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ],
+      "options": [
+        {
+          "key": "doors",
+          "label": "Doors",
+          "type": "number",
+          "min": 0,
+          "max": 6,
+          "default": 2
+        },
+        {
+          "key": "drawers",
+          "label": "Drawers",
+          "type": "number",
+          "min": 0,
+          "max": 8,
+          "default": 0
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ]
+    },
+    {
+      "id": "upright-freezer",
+      "name": "Upright Freezer",
+      "card": "plant-equipment-card",
+      "description": "Upright reach-in freezer. Temperature against its -26 to -12 °C band is the primary reading; door, compressor and alarm are lamps. Doors and drawers are drawn to identify the cabinet, not bound separately — a real unit has one door switch for the whole thing.",
+      "emulates": "Upright reach-in freezer",
+      "pages": [],
+      "roles": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ],
+      "options": [
+        {
+          "key": "doors",
+          "label": "Doors",
+          "type": "number",
+          "min": 1,
+          "max": 2,
+          "default": 1
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ]
+    },
+    {
+      "id": "upright-fridge",
+      "name": "Upright Fridge",
+      "card": "plant-equipment-card",
+      "description": "Upright reach-in refrigerator. Temperature against its 0 to 8 °C band is the primary reading; door, compressor and alarm are lamps. Doors and drawers are drawn to identify the cabinet, not bound separately — a real unit has one door switch for the whole thing.",
+      "emulates": "Upright reach-in refrigerator",
+      "pages": [],
+      "roles": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ],
+      "options": [
+        {
+          "key": "doors",
+          "label": "Doors",
+          "type": "number",
+          "min": 1,
+          "max": 2,
+          "default": 1
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ]
+    },
+    {
+      "id": "vertical-pumpset",
+      "name": "Vertical multistage pump set",
+      "card": "pump-system-card",
+      "description": "Packaged booster skid: vertical multistage pumps on a common manifold with a bladder vessel and control panel. Choose how many pumps.",
+      "emulates": null,
+      "pages": [],
+      "roles": [
+        "common_fault",
+        "pressure_setpoint",
+        "pump10_current",
+        "pump10_fault",
+        "pump10_run",
+        "pump10_speed",
+        "pump1_current",
+        "pump1_fault",
+        "pump1_run",
+        "pump1_speed",
+        "pump2_current",
+        "pump2_fault",
+        "pump2_run",
+        "pump2_speed",
+        "pump3_current",
+        "pump3_fault",
+        "pump3_run",
+        "pump3_speed",
+        "pump4_current",
+        "pump4_fault",
+        "pump4_run",
+        "pump4_speed",
+        "pump5_current",
+        "pump5_fault",
+        "pump5_run",
+        "pump5_speed",
+        "pump6_current",
+        "pump6_fault",
+        "pump6_run",
+        "pump6_speed",
+        "pump7_current",
+        "pump7_fault",
+        "pump7_run",
+        "pump7_speed",
+        "pump8_current",
+        "pump8_fault",
+        "pump8_run",
+        "pump8_speed",
+        "pump9_current",
+        "pump9_fault",
+        "pump9_run",
+        "pump9_speed",
+        "system_pressure"
+      ],
+      "options": [
+        {
+          "key": "pumps",
+          "label": "Pumps",
+          "type": "number",
+          "min": 1,
+          "max": 10,
+          "default": 3
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "common_fault",
+        "pressure_setpoint",
+        "pump1_current",
+        "pump1_fault",
+        "pump1_run",
+        "pump1_speed",
+        "pump2_current",
+        "pump2_fault",
+        "pump2_run",
+        "pump2_speed",
+        "pump3_current",
+        "pump3_fault",
+        "pump3_run",
+        "pump3_speed",
+        "system_pressure"
+      ]
+    },
+    {
+      "id": "walkin-freezer",
+      "name": "Walk-in Freezer",
+      "card": "plant-equipment-card",
+      "description": "Walk-in freezer room. Temperature against its -26 to -12 °C band is the primary reading; door, compressor and alarm are lamps. Doors and drawers are drawn to identify the cabinet, not bound separately — a real unit has one door switch for the whole thing.",
+      "emulates": "Walk-in freezer room",
+      "pages": [],
+      "roles": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ]
+    },
+    {
+      "id": "walkin-fridge",
+      "name": "Walk-in Fridge",
+      "card": "plant-equipment-card",
+      "description": "Walk-in cold room. Temperature against its 0 to 8 °C band is the primary reading; door, compressor and alarm are lamps. Doors and drawers are drawn to identify the cabinet, not bound separately — a real unit has one door switch for the whole thing.",
+      "emulates": "Walk-in cold room",
+      "pages": [],
+      "roles": [
+        "alarm",
+        "compressor",
+        "door",
+        "setpoint",
+        "temperature"
+      ]
+    },
+    {
+      "id": "woltmann-register",
+      "name": "Woltmann Bulk Register",
+      "card": "bms-meter-card",
+      "description": "Straight-reading bulk register: black cells for whole cubic metres, red for the decimals, with a sweep hand on the lowest decade.",
+      "emulates": "Woltmann-type bulk water meter register",
+      "pages": [],
+      "roles": [
+        "flow_rate",
+        "volume_total"
+      ]
+    },
+    {
+      "id": "zone-mixer",
+      "name": "Zone Mixer (console)",
+      "card": "audio-zone-card",
+      "description": "Channel strips side by side with vertical faders: source, optional EQ, pan, fader, mute and a scribble strip. Click a fader to move it.",
+      "emulates": "Audio mixing console channel strip",
+      "pages": [],
+      "roles": [
+        "zone10_balance",
+        "zone10_eq_high",
+        "zone10_eq_low",
+        "zone10_eq_mid",
+        "zone10_mute",
+        "zone10_source",
+        "zone10_volume",
+        "zone11_balance",
+        "zone11_eq_high",
+        "zone11_eq_low",
+        "zone11_eq_mid",
+        "zone11_mute",
+        "zone11_source",
+        "zone11_volume",
+        "zone12_balance",
+        "zone12_eq_high",
+        "zone12_eq_low",
+        "zone12_eq_mid",
+        "zone12_mute",
+        "zone12_source",
+        "zone12_volume",
+        "zone13_balance",
+        "zone13_eq_high",
+        "zone13_eq_low",
+        "zone13_eq_mid",
+        "zone13_mute",
+        "zone13_source",
+        "zone13_volume",
+        "zone14_balance",
+        "zone14_eq_high",
+        "zone14_eq_low",
+        "zone14_eq_mid",
+        "zone14_mute",
+        "zone14_source",
+        "zone14_volume",
+        "zone15_balance",
+        "zone15_eq_high",
+        "zone15_eq_low",
+        "zone15_eq_mid",
+        "zone15_mute",
+        "zone15_source",
+        "zone15_volume",
+        "zone16_balance",
+        "zone16_eq_high",
+        "zone16_eq_low",
+        "zone16_eq_mid",
+        "zone16_mute",
+        "zone16_source",
+        "zone16_volume",
+        "zone1_balance",
+        "zone1_eq_high",
+        "zone1_eq_low",
+        "zone1_eq_mid",
+        "zone1_mute",
+        "zone1_source",
+        "zone1_volume",
+        "zone2_balance",
+        "zone2_eq_high",
+        "zone2_eq_low",
+        "zone2_eq_mid",
+        "zone2_mute",
+        "zone2_source",
+        "zone2_volume",
+        "zone3_balance",
+        "zone3_eq_high",
+        "zone3_eq_low",
+        "zone3_eq_mid",
+        "zone3_mute",
+        "zone3_source",
+        "zone3_volume",
+        "zone4_balance",
+        "zone4_eq_high",
+        "zone4_eq_low",
+        "zone4_eq_mid",
+        "zone4_mute",
+        "zone4_source",
+        "zone4_volume",
+        "zone5_balance",
+        "zone5_eq_high",
+        "zone5_eq_low",
+        "zone5_eq_mid",
+        "zone5_mute",
+        "zone5_source",
+        "zone5_volume",
+        "zone6_balance",
+        "zone6_eq_high",
+        "zone6_eq_low",
+        "zone6_eq_mid",
+        "zone6_mute",
+        "zone6_source",
+        "zone6_volume",
+        "zone7_balance",
+        "zone7_eq_high",
+        "zone7_eq_low",
+        "zone7_eq_mid",
+        "zone7_mute",
+        "zone7_source",
+        "zone7_volume",
+        "zone8_balance",
+        "zone8_eq_high",
+        "zone8_eq_low",
+        "zone8_eq_mid",
+        "zone8_mute",
+        "zone8_source",
+        "zone8_volume",
+        "zone9_balance",
+        "zone9_eq_high",
+        "zone9_eq_low",
+        "zone9_eq_mid",
+        "zone9_mute",
+        "zone9_source",
+        "zone9_volume"
+      ],
+      "options": [
+        {
+          "key": "zones",
+          "label": "Channels",
+          "type": "number",
+          "min": 1,
+          "max": 16,
+          "default": 4
+        },
+        {
+          "key": "per_row",
+          "label": "Strips per row",
+          "type": "number",
+          "min": 1,
+          "max": 16,
+          "default": 8
+        },
+        {
+          "key": "eq",
+          "label": "Three-band EQ (0 off, 1 on)",
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "default": 0
+        }
+      ],
+      "roles_vary_with_options": true,
+      "roles_at_default": [
+        "zone1_balance",
+        "zone1_mute",
+        "zone1_source",
+        "zone1_volume",
+        "zone2_balance",
+        "zone2_mute",
+        "zone2_source",
+        "zone2_volume",
+        "zone3_balance",
+        "zone3_mute",
+        "zone3_source",
+        "zone3_volume",
+        "zone4_balance",
+        "zone4_mute",
+        "zone4_source",
+        "zone4_volume"
+      ]
+    }
+  ]
+}
