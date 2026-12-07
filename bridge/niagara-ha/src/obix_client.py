@@ -166,6 +166,47 @@ def _precision_from_facets(facets: str) -> Optional[int]:
     return precision if 0 <= precision <= 6 else None
 
 
+# A writable point's range, for the Home Assistant `number` entity's own
+# min and max. Without it HA falls back to 0-100, which is wrong for every
+# temperature setpoint in a building and dangerous for a few of them.
+#
+# Two sources, in order. oBIX puts `min` and `max` on the value element
+# itself, which is the standard and is preferred. Niagara also writes them
+# into the facets string, e.g. "min=d:10.0|max=d:30.0", which is the fallback
+# for a station that only populates the facets.
+#
+# The number may carry an exponent: an unbounded facet comes back as the float32 limits, written
+# as 3.4028234663852886E38, and stopping the match before the E would
+# read that as 3.4 and offer it as a real maximum.
+_FACET_NUM = r"(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)"
+_FACET_MIN_RE = re.compile(r"(?:^|\|)min=[a-z]:" + _FACET_NUM)
+_FACET_MAX_RE = re.compile(r"(?:^|\|)max=[a-z]:" + _FACET_NUM)
+
+
+def _float_or_none(raw) -> Optional[float]:
+    if raw is None or raw == "":
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    # Niagara writes an unbounded facet as the float32 limits. Treating those
+    # as a real range gives a number box spanning 3.4e38, which is no more
+    # useful than none at all and looks like a bug.
+    return None if abs(value) >= 1e30 else value
+
+
+def _range_from_facets(facets: str) -> tuple[Optional[float], Optional[float]]:
+    if not facets:
+        return None, None
+    low = _FACET_MIN_RE.search(facets)
+    high = _FACET_MAX_RE.search(facets)
+    return (
+        _float_or_none(low.group(1)) if low else None,
+        _float_or_none(high.group(1)) if high else None,
+    )
+
+
 # Niagara distinguishes a commandable point from a read-only one by its
 # contract, not by an oBIX writable attribute — control:NumericWritable
 # against control:NumericPoint. No point on this station carries a writable
@@ -222,6 +263,10 @@ class NiagaraPoint:
     unit: Optional[str] = None
     writable: bool = False
     precision: Optional[int] = None
+    #: The point's own range, where the station declares one. Used for the
+    #: Home Assistant number entity's min and max.
+    minimum: Optional[float] = None
+    maximum: Optional[float] = None
     enum_range: list[str] = field(default_factory=list)
 
 
@@ -997,6 +1042,11 @@ class ObixClient:
                     point.path = path
                     point.name = parent_name
                     point.precision = _precision_from_facets(facets)
+                    low, high = _range_from_facets(facets)
+                    if point.minimum is None:
+                        point.minimum = low
+                    if point.maximum is None:
+                        point.maximum = high
                     point.writable = _is_writable(contract, out_elem)
                     points.append(point)
         else:
@@ -1050,6 +1100,8 @@ class ObixClient:
         return NiagaraPoint(
             path=full_path,
             name=name,
+            minimum=_float_or_none(elem.get("min")),
+            maximum=_float_or_none(elem.get("max")),
             value=val,
             status=status,
             display=display,

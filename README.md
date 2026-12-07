@@ -28,10 +28,14 @@ That is the whole reason this needs no station module and no second protocol.
 | Step | Where |
 |---|---|
 | 1. Confirm licence and request shapes on a bench JACE | [docs/BENCH-RELEASE-TEST.md](docs/BENCH-RELEASE-TEST.md) — **not done** |
-| 2. Fork the read bridge and add the write path | `bridge/` — **done**, 215 tests |
+| 2. Fork the read bridge and add the write path | `bridge/` — **done** |
 | 3. Rules every write obeys | [docs/WRITE-PATH.md](docs/WRITE-PATH.md) |
 | 4. The write API | [docs/API.md](docs/API.md) |
-| 5. Write-capable HA entities (`number`, `switch`, `select`, real `climate` setters) | next |
+| 5. Write-capable Home Assistant entities | [docs/ENTITIES.md](docs/ENTITIES.md) — **done** |
+
+780 tests pass. Nine fail, and did before this fork touched anything — they
+are Windows-specific and recorded as the baseline in
+[bridge/UPSTREAM.md](bridge/UPSTREAM.md).
 
 ## Prior art — the thing to fork
 

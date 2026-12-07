@@ -890,7 +890,22 @@ def integration_points():
             "status": cached.get("status", "unknown") if cached else "unknown",
             "age": round(now - cached["ts"], 1) if cached and cached.get("ts") else None,
             "writable": entry.get("writable", False),
+            # Whether the bridge will actually write this point, and at which
+            # reserved priority input. `writable` alone is not enough for the
+            # integration to decide: the station accepting a write and this
+            # bridge being willing to send one are different questions, and
+            # a number entity that offers a control nobody allowed is worse
+            # than no entity.
+            "allow_write": bool(entry.get("allow_write", False)),
+            "write_level": entry.get("write_level"),
             "precision": entry.get("precision"),
+            # The point's engineered range. Sent for every point, not just
+            # the writable ones, because a gauge reads better with its real
+            # scale too -- but it is the number entity that needs it: with no
+            # range Home Assistant offers 0-100, which would let someone ask
+            # a boiler setpoint for 95 in a loop that tops out at 30.
+            "minimum": entry.get("minimum"),
+            "maximum": entry.get("maximum"),
             "enum_range": entry.get("enum_range", []),
         })
 

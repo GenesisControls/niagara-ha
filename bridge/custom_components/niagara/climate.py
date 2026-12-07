@@ -6,11 +6,13 @@ real `climate` entity instead of a handful of unrelated sensors. That gets
 the native thermostat card, `current_temperature` in automations and voice
 assistant exposure without anyone having to know what a Niagara point is.
 
-The bridge is read-only by deliberate decision, so the setters raise rather
-than write. The features are still declared: without TARGET_TEMPERATURE,
-Home Assistant strips the setpoint out of the state entirely and the card
-shows a bare number, which defeats the purpose. When two-way lands, the
-setters become real and no entity id or attribute name changes.
+The setters write, through the add-on's write path, for a slot whose point
+somebody has allowed. The features are declared whether or not the write is
+allowed: without TARGET_TEMPERATURE, Home Assistant strips the setpoint out
+of the state entirely and the card shows a bare number, which defeats the
+purpose. A slot that was never allowed raises on being set, and says which
+point to allow — not "the bridge is read-only", which was true before the
+write path existed and would now send somebody looking in the wrong place.
 """
 
 import logging
@@ -69,10 +71,29 @@ ACTION_BY_MODE: dict[HVACMode, HVACAction] = {
     HVACMode.FAN_ONLY: HVACAction.FAN,
 }
 
-READ_ONLY = (
-    "The Niagara bridge is read-only — it cannot write to the station. "
-    "Change this at the BMS."
-)
+def not_allowed(what: str, point) -> str:
+    """Why a setter will not write, and what to do about it.
+
+    Three different situations read identically from a dashboard — the
+    template has no such slot, the station never exported the point for
+    writing, or the point is exported but nobody allowed it here — and each
+    is fixed somewhere else. So each gets its own sentence.
+    """
+    if point is None:
+        return (
+            f"This device has no {what} point, so there is nothing to write. "
+            "Bind one on the device's template in the add-on."
+        )
+    if not point.writable:
+        return (
+            f"{point.path} is not writable by the station. Add an oBIX export "
+            "descriptor for it in Workbench, on a priority level below the "
+            "station's own logic."
+        )
+    return (
+        f"Writing {point.path} has not been allowed. Turn on allow_write for "
+        "it in the add-on, then try again."
+    )
 
 
 def hvac_mode_from_text(text: str | None) -> HVACMode | None:
@@ -172,15 +193,26 @@ class NiagaraClimate(NiagaraDeviceEntity, ClimateEntity):
 
         self._attr_hvac_modes = self._discover_modes()
 
-        if self._role_slot("target_temperature") is not None:
-            # Room-setpoint bounds, matching the range the fcu template
-            # declares for the slot. The template's validation is not sent
-            # to the integration, so this is a second copy of that number;
-            # the two only matter together if a station is commissioned
-            # outside it, and nothing here can write a setpoint anyway.
-            self._attr_min_temp = 5
-            self._attr_max_temp = 40
-            self._attr_target_temperature_step = 0.5
+        setpoint = self._role_slot("target_temperature")
+        if setpoint is not None:
+            # The point's own range where the station reports one, because
+            # these bounds are now what somebody can drag a thermostat card
+            # to. The 5-40 fallback matches the range the fcu template
+            # declares for the slot, and is only reached for a point whose
+            # facets carry no range at all.
+            low, high = setpoint.minimum, setpoint.maximum
+            if low is not None and high is not None and low < high:
+                self._attr_min_temp = low
+                self._attr_max_temp = high
+            else:
+                self._attr_min_temp = 5
+                self._attr_max_temp = 40
+            precision = setpoint.precision
+            self._attr_target_temperature_step = (
+                float(10 ** -min(precision, 4)) if precision and precision > 0
+                else 1.0 if precision == 0
+                else 0.5
+            )
 
     def _role_slot(self, role: str):
         """The point filling a role, by template slot — regardless of health."""
@@ -243,18 +275,88 @@ class NiagaraClimate(NiagaraDeviceEntity, ClimateEntity):
         )
 
     # -- Writes ----------------------------------------------------------
-    # Declared so the native card renders the real data. The bridge does
-    # not write to the station, so each one fails loudly rather than
-    # appearing to work.
+    # Each setter writes the one point that role reads from, through the
+    # add-on's write path — so the same rails apply here as to a number
+    # entity: the reserved priority level, the refusal of levels 1 and 2, the
+    # audit record, and the read-back that says whether the output moved.
+
+    def _writable_point(self, role: str):
+        """The point a role writes to, or a refusal explaining why not."""
+        point = self._role_slot(role)
+        if point is None or not point.allow_write:
+            raise HomeAssistantError(not_allowed(role.replace("_", " "), point))
+        return point
+
+    async def _write(self, role: str, value) -> None:
+        point = self._writable_point(role)
+        await self.coordinator.async_write(
+            point.path, value, actor=self.entity_id or point.path,
+        )
+        self.async_write_ha_state()
+
+    def _station_tag_for(self, mode: HVACMode) -> str | None:
+        """The station's own label for an HVAC mode.
+
+        Niagara writes an enum by tag, and the tags are the station's, so the
+        mapping is inverted through the point's published range rather than
+        guessed. That way this can only ever write a word the station already
+        uses — "HEATING", "Heat", "HEAT_ONLY", whatever this controller says.
+        """
+        point = self._role_slot("mode")
+        if point is None:
+            return None
+        for label in point.enum_range:
+            if hvac_mode_from_text(label) == mode:
+                return label
+        return None
 
     async def async_set_temperature(self, **kwargs) -> None:
-        raise HomeAssistantError(READ_ONLY)
+        temperature = kwargs.get("temperature")
+        if temperature is None:
+            raise HomeAssistantError("No temperature given")
+        await self._write("target_temperature", temperature)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
-        raise HomeAssistantError(READ_ONLY)
+        if hvac_mode == HVACMode.OFF:
+            await self.async_turn_off()
+            return
+
+        tag = self._station_tag_for(hvac_mode)
+        if tag is None:
+            raise HomeAssistantError(
+                f"This unit's mode point does not offer {hvac_mode}. It "
+                f"publishes: {', '.join(self._role_slot('mode').enum_range)}"
+                if self._role_slot("mode") is not None
+                else "This device has no mode point to write."
+            )
+        await self._write("mode", tag)
+
+        # A stopped unit asked for a mode is being asked to run in it. The
+        # mode goes first so the unit never starts in the mode it was last
+        # left in, and the start is skipped when it is already running —
+        # writing a point that is already at the value still records a write
+        # against the building, and there is no reason to.
+        if self._role_slot("power") is not None and self._is_powered is False:
+            await self._write("power", True)
 
     async def async_turn_on(self) -> None:
-        raise HomeAssistantError(READ_ONLY)
+        await self._write("power", True)
 
     async def async_turn_off(self) -> None:
-        raise HomeAssistantError(READ_ONLY)
+        """Stop the unit.
+
+        By the start/stop point where there is one, because that is what
+        `resolve_hvac_mode` reads to decide the unit is off — writing an OFF
+        mode tag instead would leave the entity reporting whatever the
+        start/stop point still says. A unit with no start/stop point falls
+        back to the mode tag, if its range has one.
+        """
+        if self._role_slot("power") is not None:
+            await self._write("power", False)
+            return
+        tag = self._station_tag_for(HVACMode.OFF)
+        if tag is None:
+            raise HomeAssistantError(
+                not_allowed("start/stop", self._role_slot("power"))
+            )
+        await self._write("mode", tag)

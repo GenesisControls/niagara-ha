@@ -17,6 +17,7 @@ from typing import Any
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -53,6 +54,22 @@ def stable_id(path: str) -> str:
     return hashlib.md5(path.encode()).hexdigest()[:12]
 
 
+def _as_float(raw) -> float | None:
+    """A number from the add-on, or None if it is not one.
+
+    The add-on sends the point's range as JSON, so it arrives as a number or
+    as null. It is parsed defensively anyway: a bad bound on one point must
+    not take down the whole point list, and a number entity with a bound of
+    the string "30" raises inside Home Assistant rather than here.
+    """
+    if raw is None:
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
 SKIP_SEGMENTS = frozenset({
     "config", "Drivers", "NiagaraNetwork", "ObixNetwork",
     "points", "out", "exports", "obix", "",
@@ -81,11 +98,24 @@ class NiagaraPoint:
     point_type: str = "unknown"
     unit: str | None = None
     writable: bool = False
+    #: Whether the bridge will actually send a write for this point.
+    #: Distinct from `writable`, which only says the station would accept one.
+    #: A control entity is created for a point only when this is true, so the
+    #: dashboard never offers a knob nobody allowed.
+    allow_write: bool = False
+    #: The priority input the station's oBIX export descriptor reserves for
+    #: this point. Shown, never chosen here — it is engineered in Workbench.
+    write_level: int | None = None
     enum_range: list[str] = field(default_factory=list)
     group: str = "Ungrouped"
     status: str | None = None
     age: float | None = None
     precision: int | None = None
+    #: The point's engineered range, when the station reports one. The number
+    #: entity needs it: with no range Home Assistant offers 0-100, which is
+    #: wrong for every temperature setpoint in a building.
+    minimum: float | None = None
+    maximum: float | None = None
     # Set when the point fills a slot on a published device.
     slot: str | None = None
     slot_name: str | None = None
@@ -154,6 +184,8 @@ class NiagaraCoordinator(DataUpdateCoordinator[dict[str, NiagaraPoint]]):
         self._listener_task: asyncio.Task | None = None
         self._listener_supported = True
         self._session: aiohttp.ClientSession | None = None
+        # What the bridge is holding: path -> {level, since, expires_at}.
+        self._held: dict[str, dict] = {}
         self._poll_count = 0
 
         super().__init__(
@@ -271,6 +303,7 @@ class NiagaraCoordinator(DataUpdateCoordinator[dict[str, NiagaraPoint]]):
                 await self._async_housekeeping()
 
             await self._async_fetch_alarms()
+            await self._async_fetch_held()
 
             values = await self._fetch_values()
             self._apply_values(values)
@@ -531,6 +564,10 @@ class NiagaraCoordinator(DataUpdateCoordinator[dict[str, NiagaraPoint]]):
                 point_type=p.get("type", "unknown"),
                 unit=unit,
                 writable=p.get("writable", False),
+                allow_write=p.get("allow_write", False),
+                write_level=p.get("write_level"),
+                minimum=_as_float(p.get("minimum")),
+                maximum=_as_float(p.get("maximum")),
                 enum_range=p.get("enum_range", []),
                 group=p.get("group", "Ungrouped"),
                 status=p.get("status"),
@@ -742,6 +779,124 @@ class NiagaraCoordinator(DataUpdateCoordinator[dict[str, NiagaraPoint]]):
         if len(parts) > self.area_depth:
             return decode_niagara_name(parts[self.area_depth - 1])
         return None
+
+    # ── Writing ──────────────────────────────────────────────────────────
+    # New in this fork. Every write goes to the add-on, which queues it for
+    # the process that owns the oBIX connection; nothing here talks to a
+    # station. See ../../docs/API.md for the outcomes.
+
+    @property
+    def held(self) -> dict[str, dict]:
+        """What the bridge is currently holding: path -> level, since, expiry.
+
+        So a card never shows a setpoint as normal while Home Assistant is
+        holding it.
+        """
+        return self._held
+
+    @property
+    def any_writable(self) -> bool:
+        """Whether any point is allowed to be written at all.
+
+        Used to skip the held-points request entirely on the installs — most
+        of them — that only read.
+        """
+        return any(p.allow_write for p in self.points.values())
+
+    async def _async_fetch_held(self) -> None:
+        """Refresh what the bridge is holding. Never fails a refresh."""
+        if not self.any_writable:
+            self._held = {}
+            return
+        try:
+            session = self._get_session()
+            async with session.get(
+                f"{self.addon_url}/api/write/held",
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as response:
+                response.raise_for_status()
+                payload = await response.json()
+            self._held = payload.get("held", {}) or {}
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Could not read what is held: %s", err)
+
+    async def _async_post_write(self, endpoint: str, body: dict) -> dict:
+        """Send one write or release and turn the outcome into HA's terms."""
+        url = f"{self.addon_url}{endpoint}"
+        try:
+            session = self._get_session()
+            async with session.post(
+                url, json=body, timeout=aiohttp.ClientTimeout(total=30),
+            ) as response:
+                result = await response.json(content_type=None)
+                status = response.status
+        except aiohttp.ClientError as err:
+            raise HomeAssistantError(
+                f"Could not reach the Niagara add-on to write: {err}"
+            ) from err
+
+        result = result or {}
+        outcome = result.get("outcome", "unknown")
+        message = result.get("message") or outcome
+
+        if status == 409 or outcome == "refused":
+            # A decision, not a malfunction, and it will be the same next
+            # time. Surfaced to the user, because the reason is actionable:
+            # Allow writing is off, or the accumulator backstop refused it.
+            raise HomeAssistantError(f"Niagara refused the write: {message}")
+        if status == 504:
+            # Nobody knows whether it happened. Say exactly that rather than
+            # calling it a failure, which would invite a retry against a
+            # point that may already have moved.
+            raise HomeAssistantError(
+                f"Niagara did not confirm the write in time: {message}"
+            )
+        if outcome == "failed":
+            raise HomeAssistantError(f"Niagara could not write: {message}")
+
+        if outcome == "not_in_effect":
+            # NOT an error. Home Assistant writes below the station's own
+            # logic, so when the station is driving the point it correctly
+            # wins. No optimistic state is set anywhere, so the entity simply
+            # keeps showing the truth on the next poll — which is the right
+            # thing for it to show.
+            _LOGGER.info("Niagara accepted but did not apply: %s", message)
+        else:
+            _LOGGER.debug("Niagara write: %s", message)
+
+        await self._async_fetch_held()
+        await self.async_request_refresh()
+        return result
+
+    async def async_write(
+        self,
+        path: str,
+        value: Any,
+        *,
+        action: str = "override",
+        duration: str | None = None,
+        actor: str = "",
+    ) -> dict:
+        """Write a value to a point.
+
+        Defaults to `override`, which carries a duration Niagara expires by
+        itself — so a hold survives Home Assistant being restarted or
+        upgraded without anything here having to remember to release it.
+        Pass action="write" only for a value that should persist until
+        released.
+        """
+        body: dict[str, Any] = {
+            "path": path, "value": value, "action": action,
+            "actor": actor or "ha",
+        }
+        if duration:
+            body["duration"] = duration
+        return await self._async_post_write("/api/write", body)
+
+    async def async_release(self, path: str, *, actor: str = "") -> dict:
+        """Release what the bridge holds on a point."""
+        return await self._async_post_write(
+            "/api/write/release", {"path": path, "actor": actor or "ha"})
 
     async def async_shutdown(self) -> None:
         """Clean up on unload."""

@@ -2,9 +2,15 @@
 
 A published fan or VFD has its run status, speed and fault already named by
 its template, so it can be a real `fan` entity rather than three sensors
-that happen to sit on the same device. Read-only, for the reason given in
-climate.py: the setters are declared so the native card shows the speed,
-and they fail loudly rather than pretending to write.
+that happen to sit on the same device. The setters write, through the
+add-on's write path, for a slot somebody has allowed; the features are
+declared either way so the native card shows the speed, as in climate.py.
+
+One thing to know about the slots: `running` and `speed` are usually the
+*status* points — what the drive reports back — while `command` is what
+accepts a write. A station that exported only the status points will say so
+on the first attempt rather than here, because only the station knows which
+of its points it made writable.
 """
 
 import logging
@@ -15,6 +21,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+# Shared with climate rather than written twice: a fan slot that was never
+# allowed is refused for the same three reasons, fixed in the same three
+# places. climate.py imports nothing from here, so this is one-way.
+from .climate import not_allowed
 from .const import DOMAIN
 from .coordinator import NiagaraCoordinator, NiagaraDevice
 from .entity import NiagaraDeviceEntity
@@ -28,10 +38,6 @@ FAN_TEMPLATES: dict[str, dict[str, str]] = {
     "ahu": {"running": "supply_fan_status"},
 }
 
-READ_ONLY = (
-    "The Niagara bridge is read-only — it cannot write to the station. "
-    "Change this at the BMS."
-)
 
 
 async def async_setup_entry(
@@ -113,11 +119,38 @@ class NiagaraFan(NiagaraDeviceEntity, FanEntity):
 
     # -- Writes ----------------------------------------------------------
 
-    async def async_set_percentage(self, percentage: int) -> None:
-        raise HomeAssistantError(READ_ONLY)
+    def _writable_point(self, role: str):
+        point = self._device.slots.get(self._roles.get(role, ""))
+        if point is None or not point.allow_write:
+            raise HomeAssistantError(not_allowed(role, point))
+        return point
 
-    async def async_turn_on(self, **kwargs) -> None:
-        raise HomeAssistantError(READ_ONLY)
+    async def _write(self, role: str, value) -> None:
+        point = self._writable_point(role)
+        await self.coordinator.async_write(
+            point.path, value, actor=self.entity_id or point.path,
+        )
+        self.async_write_ha_state()
+
+    async def async_set_percentage(self, percentage: int) -> None:
+        """Set the speed, treating 0 as stop.
+
+        Home Assistant sends percentage 0 for "off" on a fan that supports
+        speed, so writing it straight through would leave a VFD commanded to
+        0% but still enabled — running at its minimum on many drives, which
+        is not off.
+        """
+        if percentage == 0:
+            await self.async_turn_off()
+            return
+        await self._write("speed", percentage)
+
+    async def async_turn_on(
+        self, percentage: int | None = None, preset_mode: str | None = None, **kwargs,
+    ) -> None:
+        await self._write("power", True)
+        if percentage is not None and self._speed_is_percent:
+            await self._write("speed", percentage)
 
     async def async_turn_off(self, **kwargs) -> None:
-        raise HomeAssistantError(READ_ONLY)
+        await self._write("power", False)

@@ -22,6 +22,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -47,12 +48,39 @@ SERVICE_RESCAN = "rescan"
 SERVICE_SYNC_HISTORY = "sync_history"
 SERVICE_LEARN_AREAS = "learn_areas"
 SERVICE_APPLY_AREAS = "apply_areas"
+SERVICE_RELEASE = "release"
 ATTR_DEVICE = "device"
 
 GENERATE_CARD_SCHEMA = vol.Schema({vol.Required(ATTR_DEVICE): str})
 
-# The platforms a Niagara point can become.
-_PLATFORMS = ("sensor", "binary_sensor")
+# The platforms a Niagara point can become. The control platforms are listed
+# after the read ones so a card resolves a path to its sensor where both
+# exist — a faceplate row wants the reading, and a point that is only
+# writable has no sensor to find.
+_PLATFORMS = ("sensor", "binary_sensor", "number", "switch", "select")
+
+
+def _paths_for_entities(
+    registry: er.EntityRegistry, coordinator, entity_ids: list[str],
+) -> tuple[dict[str, str], list[str]]:
+    """Map entity ids back to Niagara point paths.
+
+    The unique id is an md5 of the path, so it cannot be reversed. It is
+    matched forwards instead: every point the coordinator knows is hashed and
+    the entity ids that result are compared with the ones asked for. On a
+    station with twenty thousand points this is one pass, and it runs only
+    when somebody calls the service.
+    """
+    wanted = set(entity_ids)
+    found: dict[str, str] = {}
+    for point in coordinator.points.values():
+        if not wanted:
+            break
+        entity_id = _entity_id_for_path(registry, point.path)
+        if entity_id in wanted:
+            found[entity_id] = point.path
+            wanted.discard(entity_id)
+    return found, sorted(wanted)
 
 
 def _entity_id_for_path(
@@ -386,6 +414,78 @@ async def _async_register_extra_services(hass: HomeAssistant) -> None:
         supports_response=SupportsResponse.ONLY,
     )
 
+    async def handle_release(call: ServiceCall) -> ServiceResponse:
+        """Give points back to the station.
+
+        The counterpart to every write, and the one operation here that is
+        always in the safe direction: releasing a priority input hands the
+        point back to the station's own logic. So `all: true` needs no
+        confirmation and no dry run — it is the panic button, and a panic
+        button that argues is no use.
+
+        It is also never gated on allow_write. If a point is held, giving it
+        back must not depend on a flag somebody may since have turned off.
+        """
+        entries = hass.data.get(DOMAIN, {})
+        if not entries:
+            raise HomeAssistantError("Niagara BMS is not set up")
+        coordinator = next(iter(entries.values()))
+
+        paths: list[str] = list(call.data.get("path", []))
+        unknown: list[str] = []
+
+        entity_ids = list(call.data.get("entity_id", []))
+        if entity_ids:
+            mapped, unknown = _paths_for_entities(
+                er.async_get(hass), coordinator, entity_ids,
+            )
+            paths.extend(mapped.values())
+
+        if call.data.get("all"):
+            # What the bridge believes it holds, which is the only list that
+            # matters: a point held by a hold nobody recorded cannot be
+            # released by naming it either.
+            paths.extend(coordinator.held)
+
+        paths = sorted(set(paths))
+        if not paths:
+            return {
+                "released": 0, "results": {}, "unknown_entities": unknown,
+                "reason": (
+                    "Nothing to release. Name a path or an entity, or pass "
+                    "all: true to release everything the bridge is holding."
+                ),
+            }
+
+        results: dict[str, str] = {}
+        for path in paths:
+            try:
+                outcome = await coordinator.async_release(path)
+                results[path] = outcome.get("outcome", "unknown")
+            except HomeAssistantError as err:
+                # One point that will not release must not stop the rest.
+                # With `all: true` this is the difference between handing a
+                # building back and handing back the first few points of it.
+                results[path] = f"error: {err}"
+                _LOGGER.warning("Could not release %s: %s", path, err)
+
+        await coordinator.async_request_refresh()
+        return {
+            "released": sum(1 for v in results.values() if v == "released"),
+            "results": results,
+            "unknown_entities": unknown,
+        }
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_RELEASE, handle_release,
+        schema=vol.Schema({
+            vol.Optional("entity_id"): vol.All(cv.ensure_list, [cv.entity_id]),
+            vol.Optional("path"): vol.All(cv.ensure_list, [str]),
+            vol.Optional("all", default=False): bool,
+        }),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+
 
 async def async_setup_services(hass: HomeAssistant) -> None:
     """Register integration services once."""
@@ -558,6 +658,6 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 def async_unload_services(hass: HomeAssistant) -> None:
     for service in (
         SERVICE_GENERATE_CARD, SERVICE_FIX_STATISTICS, SERVICE_RUN_DIAGNOSTICS,
-        SERVICE_RESCAN,
+        SERVICE_RESCAN, SERVICE_RELEASE,
     ):
         hass.services.async_remove(DOMAIN, service)

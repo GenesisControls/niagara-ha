@@ -149,3 +149,43 @@ apply_areas:
       default: true
       selector:
         boolean:
+
+release:
+  name: Release a held point
+  description: >-
+    Hand a point back to the station's own logic. This is the counterpart to
+    every write Home Assistant makes: a write holds a reserved priority input
+    on the point, and this gives that input up so the station's schedules and
+    interlocks drive it again. It is always in the safe direction, so there is
+    no dry run — and it is never blocked by the add-on's "allow writing"
+    flag, because giving a point back must not depend on a setting somebody
+    may since have turned off.
+  fields:
+    entity_id:
+      name: Entities
+      description: >-
+        The Niagara control entities to release — the number, switch or select
+        for the point.
+      required: false
+      selector:
+        entity:
+          integration: niagara
+          multiple: true
+    path:
+      name: Point paths
+      description: >-
+        Niagara point paths to release, for a point with no entity in Home
+        Assistant.
+      required: false
+      selector:
+        object:
+    all:
+      name: Release everything
+      description: >-
+        Release every point the bridge is currently holding on this station.
+        The panic button: use it when you want the building running on its own
+        logic and do not want to work out which points to name.
+      required: false
+      default: false
+      selector:
+        boolean:

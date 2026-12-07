@@ -19,12 +19,20 @@ from .services import async_setup_services, async_unload_services
 
 _LOGGER = logging.getLogger(__name__)
 
+# The write platforms are forwarded whether or not anything is writable
+# today. An empty platform costs nothing, and the alternative — forwarding
+# only when a point has allow_write — would mean allowing a point in the
+# add-on had no effect in Home Assistant until the integration was reloaded
+# by hand, which looks exactly like the write path not working.
 PLATFORMS = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
     Platform.FAN,
     Platform.EVENT,
+    Platform.NUMBER,
+    Platform.SWITCH,
+    Platform.SELECT,
 ]
 
 

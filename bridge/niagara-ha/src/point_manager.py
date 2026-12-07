@@ -284,6 +284,11 @@ _BOOL_KEYS = frozenset({"enabled", "writable", "allow_write"})
 #: because it is engineered per point, and shown rather than chosen here.
 _INT_KEYS = frozenset({"precision", "write_level"})
 
+#: Keys stored as floats. The point's engineered range, used to bound the
+#: Home Assistant number entity. Without it HA offers 0-100, which is wrong
+#: for every temperature setpoint in a building.
+_FLOAT_KEYS = frozenset({"minimum", "maximum"})
+
 
 def _parse_kv(text: str, target: dict) -> None:
     colon = text.find(":")
@@ -302,6 +307,11 @@ def _parse_kv(text: str, target: dict) -> None:
     elif key in _INT_KEYS:
         try:
             target[key] = int(val)
+        except ValueError:
+            target[key] = None
+    elif key in _FLOAT_KEYS:
+        try:
+            target[key] = float(val)
         except ValueError:
             target[key] = None
     else:
@@ -324,7 +334,8 @@ def _yaml_scalar(value) -> str:
 
 _ENTRY_KEY_ORDER = (
     "path", "name", "custom_name", "group", "type", "unit", "custom_unit",
-    "precision", "enabled", "writable", "allow_write", "write_level",
+    "precision", "minimum", "maximum",
+    "enabled", "writable", "allow_write", "write_level",
 )
 
 
@@ -460,6 +471,14 @@ def save_point_selections(
             entry["writable"] = pt.writable
             if pt.precision is not None:
                 entry["precision"] = pt.precision
+            # Unlike precision, a range is cleared when discovery no longer
+            # finds one. A stale maximum would clamp the number entity to a
+            # bound the station no longer has, which is worse than no bound.
+            for key, found in (("minimum", pt.minimum), ("maximum", pt.maximum)):
+                if found is None:
+                    entry.pop(key, None)
+                else:
+                    entry[key] = found
             if pt.enum_range:
                 entry["enum_range"] = pt.enum_range
         else:
@@ -472,6 +491,8 @@ def save_point_selections(
                 "unit": pt.unit or "",
                 "writable": pt.writable,
                 **({"precision": pt.precision} if pt.precision is not None else {}),
+                **({"minimum": pt.minimum} if pt.minimum is not None else {}),
+                **({"maximum": pt.maximum} if pt.maximum is not None else {}),
                 "enabled": should_enable,
             }
             if pt.enum_range:
