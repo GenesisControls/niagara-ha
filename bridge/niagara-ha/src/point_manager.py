@@ -272,7 +272,17 @@ def _fast_load_points_yaml(filepath: Path) -> dict[str, dict]:
     return result
 
 
-_BOOL_KEYS = frozenset({"enabled", "writable"})
+#: `allow_write` joins these rather than being read as a plain string for the
+#: reason the comment below already records: everything else stays a string,
+#: and "false" is truthy. A point whose allow_write read as the string "false"
+#: would be writable from Home Assistant, which is the one place that mistake
+#: must not be repeated.
+_BOOL_KEYS = frozenset({"enabled", "writable", "allow_write"})
+
+#: Keys stored as integers. `write_level` is the priority input the station's
+#: oBIX export descriptor reserves for this point; it is recorded per point
+#: because it is engineered per point, and shown rather than chosen here.
+_INT_KEYS = frozenset({"precision", "write_level"})
 
 
 def _parse_kv(text: str, target: dict) -> None:
@@ -289,7 +299,7 @@ def _parse_kv(text: str, target: dict) -> None:
         # Everything else stays a string, and "false" is truthy — which is
         # why every point reported itself writable.
         target[key] = val.lower() == "true"
-    elif key == "precision":
+    elif key in _INT_KEYS:
         try:
             target[key] = int(val)
         except ValueError:
@@ -314,7 +324,7 @@ def _yaml_scalar(value) -> str:
 
 _ENTRY_KEY_ORDER = (
     "path", "name", "custom_name", "group", "type", "unit", "custom_unit",
-    "precision", "enabled", "writable",
+    "precision", "enabled", "writable", "allow_write", "write_level",
 )
 
 
@@ -516,3 +526,76 @@ def filter_enabled(
         if entry and entry.get("enabled", False):
             enabled.append(pt)
     return enabled
+
+
+# ── Write policy ─────────────────────────────────────────────────────────────
+# New in this fork. Two fields per point, both persisted in points.yaml:
+#
+#   allow_write   off by default, and INDEPENDENT of `enabled`. Exposing a
+#                 point says "I want to see this"; writing it is a different
+#                 decision and gets its own switch.
+#   write_level   the priority input the station's oBIX export descriptor
+#                 reserves for this point. Recorded per point because it is
+#                 engineered per point. It is shown here, not chosen here —
+#                 changing it means changing the descriptor in Workbench.
+#
+# Nothing in this module decides whether a write is allowed. That is writer.py,
+# which has no file and no socket, so the rules are testable on their own.
+
+def get_write_policy(path: str, selections: dict[str, dict] | None = None) -> dict:
+    """What points.yaml records about writing this point."""
+    if selections is None:
+        selections = load_point_selections()
+    entry = selections.get(path) or {}
+    return {
+        "path": path,
+        "name": entry.get("name", ""),
+        "writable": bool(entry.get("writable", False)),
+        "allow_write": bool(entry.get("allow_write", False)),
+        "write_level": entry.get("write_level"),
+    }
+
+
+def set_write_policy(
+    path: str,
+    *,
+    allow_write: bool | None = None,
+    write_level: int | None = None,
+) -> dict:
+    """Record Allow writing and/or the reserved level for one point.
+
+    Returns the policy as stored. Raises KeyError if the point is unknown,
+    rather than creating an entry: a path that is not in points.yaml is a
+    stale entity id or a typo, and silently inventing a writable point for it
+    is the wrong answer to both.
+    """
+    selections = load_point_selections()
+    entry = selections.get(path)
+    if entry is None:
+        raise KeyError(path)
+    if allow_write is not None:
+        entry["allow_write"] = bool(allow_write)
+    if write_level is not None:
+        entry["write_level"] = int(write_level)
+    write_point_selections(selections)
+    logger.info(
+        "Write policy for %s: allow_write=%s level=%s",
+        path, entry.get("allow_write", False), entry.get("write_level"),
+    )
+    return get_write_policy(path, selections)
+
+
+def write_allowed_points(selections: dict[str, dict] | None = None) -> list[dict]:
+    """Every point points.yaml currently permits a write to.
+
+    Worth having as one call: "what can Home Assistant move right now" is the
+    question to ask before a commissioning visit, and counting it by eye over
+    twenty thousand entries is not an answer.
+    """
+    if selections is None:
+        selections = load_point_selections()
+    return [
+        get_write_policy(path, selections)
+        for path, entry in selections.items()
+        if entry.get("allow_write", False)
+    ]

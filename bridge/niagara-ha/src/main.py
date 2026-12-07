@@ -14,6 +14,9 @@ import time
 from pathlib import Path
 
 import alarms as alarm_lib
+import write_queue
+import write_service
+import writer
 from obix_client import ObixClient, ObixError
 from rescan import take_request as take_rescan_request
 from validation import (
@@ -337,7 +340,7 @@ def main() -> None:
         if not obix.connected:
             continue
 
-        _sleep_interruptible(poll_interval)
+        _serve_writes_while_idle(obix, poll_interval)
 
     logger.info("Shutting down...")
     if mqtt_pub:
@@ -541,6 +544,55 @@ def _sleep_interruptible(seconds: int) -> None:
     end = time.monotonic() + seconds
     while time.monotonic() < end and not _shutdown:
         time.sleep(1)
+
+
+#: Every write the bridge sends, or refuses to send. Append-only.
+AUDIT_FILE = Path("/config/niagara-ha/writes.jsonl")
+AUDIT = writer.WriteAudit(str(AUDIT_FILE))
+
+
+def _serve_writes_while_idle(obix: ObixClient, seconds: int) -> None:
+    """Idle between polls, carrying out queued writes as they arrive.
+
+    This replaces a plain sleep at the end of the poll loop, and it is the
+    only place writes are executed. Two reasons it lives here rather than in
+    the web process, which is where the requests come from:
+
+      * the loop owns the oBIX connection, so there is one writer per station,
+        one audit log, and one opinion about what is held;
+      * the loop already knows each point's value, which is what makes the
+        read-back confirmation honest.
+
+    Ticking every second means a write waits a second at worst rather than a
+    poll interval, which on the default settings would be thirty.
+
+    Writes are served only while connected: queueing them against a station
+    we cannot reach would apply them late, and write_queue expires a request
+    that sat too long rather than doing that.
+    """
+    end = time.monotonic() + seconds
+    while True:
+        if obix.connected:
+            try:
+                write_service.run_pending(obix, AUDIT)
+            except Exception:
+                # Never let a bad write stop the poll loop. The request itself
+                # is already answered by run_pending's own guard.
+                logger.exception("Serving queued writes failed")
+        if time.monotonic() >= end or _shutdown:
+            break
+        time.sleep(1)
+
+    try:
+        write_queue.purge_stale()
+        lapsed = write_queue.expire_held()
+        if lapsed:
+            logger.info(
+                "%d override(s) lapsed and are no longer held: %s",
+                len(lapsed), ", ".join(lapsed),
+            )
+    except Exception:
+        logger.exception("Tidying the write queue failed")
 
 
 if __name__ == "__main__":

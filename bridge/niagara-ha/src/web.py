@@ -42,12 +42,17 @@ from validation import (
 )
 import diagnostics
 import rescan
+import write_queue
+import writer
 from point_manager import (
     POINTS_DIR,
     POINTS_FILE,
     PROFILES,
     _parent_path,
     get_group_from_path,
+    get_write_policy,
+    set_write_policy,
+    write_allowed_points,
     point_paths_as_folders,
     get_tree_children,
     load_auto_enable_rules,
@@ -2420,6 +2425,191 @@ def _write_selections(selections: dict[str, dict]) -> None:
     """Persist point selections, then invalidate the read cache."""
     write_point_selections(selections)
     _sel_cache["mtime"] = 0.0
+
+
+# ── Writing ──────────────────────────────────────────────────────────────────
+# New in this fork. Nothing here touches the station: the poll loop owns the
+# oBIX connection, so every request crosses write_queue and comes back with a
+# result. See write_queue.py for why that is worth the second of latency.
+#
+# A timeout here is reported as "unknown", never as a failure. The loop may be
+# mid-cycle or down, and telling Home Assistant a write failed when we do not
+# know would invite a retry against a point that may already have moved.
+
+#: How long an API call waits for the poll loop to answer. Comfortably longer
+#: than the loop's one-second tick, short enough not to hold a request open.
+WRITE_TIMEOUT_SECONDS = 8.0
+
+WRITE_AUDIT_FILE = POINTS_DIR / "writes.jsonl"
+
+
+def _await(request_id: str, timeout: float | None = None):
+    # Read the constant inside the call, not as a default argument: a default
+    # is evaluated once at import, so `WRITE_TIMEOUT_SECONDS` could never be
+    # changed afterwards - not by a test, and not by anything else that wanted
+    # a shorter wait. Found by a test suite that took 65 seconds to do nothing.
+    if timeout is None:
+        timeout = WRITE_TIMEOUT_SECONDS
+    result = write_queue.collect(request_id, timeout=timeout)
+    if result is None:
+        return jsonify({
+            "id": request_id,
+            "outcome": "unknown",
+            "message": (
+                "the bridge did not answer in time - it may be reconnecting. "
+                "This does NOT mean the write failed: check the point and the "
+                "audit log before trying again."
+            ),
+        }), 504
+    status = 200 if result.get("outcome") != "refused" else 409
+    return jsonify(result), status
+
+
+@app.route("/api/write/policy")
+def write_policy():
+    """What points.yaml records about writing one point."""
+    path = request.args.get("path", "")
+    if not path:
+        return jsonify({"error": "path required"}), 400
+    return jsonify(get_write_policy(path))
+
+
+@app.route("/api/write/policy", methods=["POST"])
+def set_point_write_policy():
+    """Turn Allow writing on or off, and record the reserved priority level.
+
+    `allow_write` is independent of `enabled` on purpose: exposing a point
+    says "I want to see this", and writing it is a different decision.
+
+    `write_level` is RECORDED here, not chosen here. The level is engineered
+    on the oBIX export descriptor in Workbench; this is where the bridge is
+    told what that descriptor says, so it can refuse a point whose level
+    turns out to be a life-safety one.
+    """
+    data = request.get_json(silent=True) or {}
+    path = data.get("path")
+    if not path:
+        return jsonify({"error": "path required"}), 400
+
+    level = data.get("write_level")
+    if level is not None:
+        try:
+            level = writer.check_level(level)
+        except writer.WriteRefused as refusal:
+            return jsonify({"error": str(refusal)}), 400
+
+    allow = data.get("allow_write")
+    try:
+        policy = set_write_policy(
+            path,
+            allow_write=None if allow is None else bool(allow),
+            write_level=level,
+        )
+    except KeyError:
+        return jsonify({"error": "point not found"}), 404
+    return jsonify({"ok": True, **policy})
+
+
+@app.route("/api/write/allowed")
+def write_allowed():
+    """Every point the bridge currently permits a write to.
+
+    "What can Home Assistant move right now" is the question to ask before a
+    commissioning visit, and counting it by eye over twenty thousand points
+    is not an answer.
+    """
+    points = write_allowed_points()
+    return jsonify({"count": len(points), "points": points})
+
+
+@app.route("/api/write/probe")
+def write_probe():
+    """Ask the station what it will and will not let us write, for one point.
+
+    The first thing to call on a new site. An empty writable list otherwise
+    looks the same whether nothing is exported for writing, the oBIX user
+    lacks permission, or the points are genuinely read-only types.
+    """
+    path = request.args.get("path", "")
+    if not path:
+        return jsonify({"error": "path required"}), 400
+    return _await(write_queue.submit(write_queue.PROBE, path))
+
+
+@app.route("/api/write", methods=["POST"])
+def write_point_value():
+    """Write a value to a point.
+
+    Defaults to `override`, which carries a duration Niagara expires by
+    itself - so a hold survives Home Assistant being restarted or upgraded
+    without anything here having to remember to release it. Pass
+    `"action": "write"` for a hold that persists until released.
+    """
+    data = request.get_json(silent=True) or {}
+    path = data.get("path")
+    if not path:
+        return jsonify({"error": "path required"}), 400
+    if "value" not in data:
+        return jsonify({"error": "value required"}), 400
+
+    action = data.get("action", write_queue.OVERRIDE)
+    if action not in (write_queue.WRITE, write_queue.OVERRIDE):
+        return jsonify({"error": "action must be write or override"}), 400
+
+    request_id = write_queue.submit(
+        action, path,
+        value=data["value"],
+        duration=data.get("duration"),
+        actor=data.get("actor", "api"),
+        dry_run=bool(data.get("dry_run", False)),
+    )
+    return _await(request_id)
+
+
+@app.route("/api/write/release", methods=["POST"])
+def release_point_value():
+    """Release what the bridge holds on a point, by invoking its `auto`.
+
+    Never gated on Allow writing: if a point is held, giving it back must not
+    depend on a flag somebody may since have turned off.
+    """
+    data = request.get_json(silent=True) or {}
+    path = data.get("path")
+    if not path:
+        return jsonify({"error": "path required"}), 400
+    request_id = write_queue.submit(
+        write_queue.RELEASE, path,
+        actor=data.get("actor", "api"),
+        dry_run=bool(data.get("dry_run", False)),
+    )
+    return _await(request_id)
+
+
+@app.route("/api/write/held")
+def write_held():
+    """What the bridge is currently holding, and at which level.
+
+    So a card never shows a setpoint as normal while Home Assistant is
+    holding it.
+    """
+    held = write_queue.load_held()
+    return jsonify({"count": len(held), "held": held})
+
+
+@app.route("/api/write/audit")
+def write_audit():
+    """The most recent writes, newest first.
+
+    A building that moves unexpectedly needs to be able to answer "did we do
+    that", including for the writes that were refused.
+    """
+    try:
+        limit = max(1, min(int(request.args.get("limit", 100)), 1000))
+    except ValueError:
+        limit = 100
+    audit = writer.WriteAudit(str(WRITE_AUDIT_FILE))
+    entries = audit.tail(limit)
+    return jsonify({"count": len(entries), "entries": entries})
 
 
 if __name__ == "__main__":

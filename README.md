@@ -27,9 +27,11 @@ That is the whole reason this needs no station module and no second protocol.
 
 | Step | Where |
 |---|---|
-| 1. Confirm licence and request shapes on a bench JACE | [docs/BENCH-RELEASE-TEST.md](docs/BENCH-RELEASE-TEST.md) |
-| 2. Fork the prior-art read bridge and add the write path | below |
+| 1. Confirm licence and request shapes on a bench JACE | [docs/BENCH-RELEASE-TEST.md](docs/BENCH-RELEASE-TEST.md) — **not done** |
+| 2. Fork the read bridge and add the write path | `bridge/` — **done**, 215 tests |
 | 3. Rules every write obeys | [docs/WRITE-PATH.md](docs/WRITE-PATH.md) |
+| 4. The write API | [docs/API.md](docs/API.md) |
+| 5. Write-capable HA entities (`number`, `switch`, `select`, real `climate` setters) | next |
 
 ## Prior art — the thing to fork
 
@@ -49,7 +51,8 @@ clear error on every setter, deliberately, so **when writes land no entity id or
 
 | Path | What it is |
 |---|---|
-| `docs/` | The decision, the write rules, the bench confirmation |
+| `docs/` | The decision, the write rules, the API, the bench confirmation |
+| `bridge/` | Fork of the upstream read bridge, with the write path added |
 | `GenesisHaBridge/` | A Niagara station module, scaffolded and building — **parked** |
 
 `GenesisHaBridge` was the station-side option, needed only for a station-side dead-man release. That is no
