@@ -1,0 +1,4 @@
+<types>
+  <!--com.genesiscontrols.habridge-->
+  <type class="com.genesiscontrols.habridge.BHaBridgeState" name="HaBridgeState"/>
+</types>

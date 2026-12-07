@@ -1,0 +1,10 @@
+.gradle/
+build/
+
+# out/ is deliberately OUTSIDE build/ so `gradlew clean` cannot throw away a jar that may be installed on a
+# controller - which is exactly why it needs an entry of its own here.
+out/
+GenesisHaBridge/out/
+
+local/
+*.log

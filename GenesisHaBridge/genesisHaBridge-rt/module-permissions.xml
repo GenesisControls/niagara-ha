@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  module-permissions.xml
+  The build copies this into META-INF/module.xml verbatim, so the root element MUST be <permissions> with
+  <niagara-permission-groups type="all">. Anything else and the station silently refuses every connect -
+  access denied "java.net.SocketPermission" - which is the lesson jace-modules records in its own copy.
+
+  This module dials OUT to one MQTT broker and nothing else. It proxies nothing, so unlike the tunnel it has
+  no business on loopback and gets no loopback grant.
+
+  Two grants rather than one, split by port, for the same reason jace-modules splits 443 from 7443: a station
+  that refuses one only loses that path. 1883 is plain MQTT on a trusted LAN; 8883 is MQTT over TLS.
+
+  hosts="*" is wider than it looks and narrower than it reads. The broker host is a user setting - it has to
+  be, because every site's Home Assistant is somewhere different - so no fixed host name can be written here.
+  The control is therefore in the module, not in this grant: MqttWire refuses any port other than the two
+  below, and the service refuses a broker host that is empty or unresolvable rather than falling back to
+  anything. If a tighter grant is ever wanted on a specific site, replace "*" with that site's broker name;
+  nothing in the module depends on the wildcard.
+-->
+<permissions>
+  <niagara-permission-groups type="all">
+    <req-permission>
+      <name>NETWORK_COMMUNICATION</name>
+      <purposeKey>Genesis Home Assistant bridge: connects out to this site's MQTT broker on port 1883 (plain MQTT, for a trusted LAN) to publish point values and receive commands. Dials OUT only; it serves nothing and proxies nothing</purposeKey>
+      <parameters>
+        <parameter name="hosts" value="*"></parameter>
+        <parameter name="ports" value="1883"></parameter>
+        <parameter name="type" value="all"></parameter>
+      </parameters>
+    </req-permission>
+    <req-permission>
+      <name>NETWORK_COMMUNICATION</name>
+      <purposeKey>Genesis Home Assistant bridge: connects out to this site's MQTT broker on port 8883 (MQTT over TLS), the same traffic as the 1883 grant with transport security</purposeKey>
+      <parameters>
+        <parameter name="hosts" value="*"></parameter>
+        <parameter name="ports" value="8883"></parameter>
+        <parameter name="type" value="all"></parameter>
+      </parameters>
+    </req-permission>
+  </niagara-permission-groups>
+</permissions>
