@@ -17,3 +17,7 @@ __pycache__/
 
 # Built packages. Rebuilt from source; nothing here is the source of truth.
 dist/
+
+# Holds an absolute path to a local Niagara installation, so it is per-machine by
+# nature. Copy gradle.properties.example, or set NIAGARA_HOME in the environment.
+/gradle.properties

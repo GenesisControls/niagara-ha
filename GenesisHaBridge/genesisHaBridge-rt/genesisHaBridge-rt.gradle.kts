@@ -34,9 +34,28 @@ dependencies {
 // ── The Niagara this build targets ───────────────────────────────────────────
 // Read from niagara_home, never typed, so a jar cannot claim a target it was not compiled against.
 // -PniagaraTarget=4.10 overrides it for an install folder whose name the pattern cannot read.
+//
+// niagara_home is resolved with the SAME four-source chain settings.gradle.kts uses. findProperty() alone
+// sees -P and ORG_GRADLE_PROJECT_*, but NOT NIAGARA_HOME in the environment - which is precisely the route
+// settings.gradle.kts tells people to use. That mismatch used to break both things below: this error
+// message blamed niagara_home when the real problem was that it could not be seen, and the no-auto-install
+// guard resolved a RELATIVE path, found nothing to delete and returned quietly while the Niagara plugin
+// left a jar installed in a live Workbench. Resolve it once, here, and fail if it is absent.
+val niagaraHome: String = (project.findProperty("niagara_home") as String?)
+  ?: System.getProperty("niagara_home")
+  ?: System.getenv("NIAGARA_HOME")
+  ?: System.getenv("niagara_home")
+  ?: error("niagara_home is not set. Pass -Pniagara_home=<path>, or set NIAGARA_HOME in the environment, " +
+           "to the Niagara installation this module is built against.")
+
+require(File(niagaraHome).isDirectory) {
+  "niagara_home resolved to '$niagaraHome', which is not a directory. The build cannot find the Niagara " +
+    "jars or verify that it is not installing into a live Workbench."
+}
+
 val niagaraTarget: String = (findProperty("niagaraTarget") as String?)
-  ?: Regex("""[Nn](\d+\.\d+)""").find(project.findProperty("niagara_home")?.toString() ?: "")?.groupValues?.get(1)
-  ?: error("cannot tell the Niagara target from niagara_home - pass -PniagaraTarget=4.xx")
+  ?: Regex("""[Nn](\d+\.\d+)""").find(niagaraHome)?.groupValues?.get(1)
+  ?: error("cannot tell the Niagara target from niagara_home ('$niagaraHome') - pass -PniagaraTarget=4.xx")
 
 // ── Build number and version ─────────────────────────────────────────────────
 // +1 only when a jar of THIS project is actually about to be written. Scoped to this project on purpose:
@@ -169,14 +188,26 @@ tasks.named("jar") { finalizedBy(unsignedJar) }
 // `niagara.installModule=false` does not control it (the plugin attaches a doLast to `jar`, so the property
 // is read too late). So the copy is allowed to happen and then undone - BEFORE, so the plugin writes a fresh
 // file instead of failing on one a Workbench holds open, and AFTER, so nothing is left installed.
-val installedCopy = File(
-  project.findProperty("niagara_home")?.toString() ?: "", "modules/GenesisHaBridge-rt.jar")
+val installedCopy = File(niagaraHome, "modules/GenesisHaBridge-rt.jar")
 
 fun removeInstalled(logger: org.gradle.api.logging.Logger, when_: String) {
+  // A guard that cannot locate its target must not look like a guard that found nothing to do. This was
+  // the actual bug: with niagara_home invisible, installedCopy was the relative path "modules/..." which
+  // never exists, so the guard reported success by saying nothing at all.
+  check(installedCopy.isAbsolute) {
+    "the no-auto-install guard resolved a relative path ('$installedCopy'), so it cannot tell whether a " +
+      "jar was installed into niagara_home. Refusing to continue."
+  }
   if (!installedCopy.exists()) return
-  if (installedCopy.delete()) logger.lifecycle("[GenesisHaBridge-rt] removed the auto-installed copy ($when_)")
-  else logger.warn("[GenesisHaBridge-rt] could NOT remove ${installedCopy.absolutePath} - a Workbench has " +
-                   "it open. Close it, or this build will fail trying to overwrite a locked file.")
+  if (installedCopy.delete()) {
+    logger.lifecycle("[GenesisHaBridge-rt] removed the auto-installed copy ($when_)")
+  } else {
+    // Deliberately fatal rather than a warning. The rule is that this build never leaves a jar installed;
+    // a warning would let the build succeed having broken it, which is the failure the rule exists to stop.
+    error("[GenesisHaBridge-rt] could NOT remove ${installedCopy.absolutePath} ($when_) - a Workbench has " +
+          "it open. Close it and build again. Failing rather than warning, because succeeding here would " +
+          "leave a dev-signed jar installed in a live Niagara installation.")
+  }
 }
 
 tasks.named<Jar>("jar") {

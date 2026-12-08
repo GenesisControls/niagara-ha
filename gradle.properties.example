@@ -1,0 +1,27 @@
+# Copy to gradle.properties and set niagara_home to your own Niagara installation.
+#
+# gradle.properties itself is NOT tracked: it necessarily holds an absolute path to a
+# local Niagara install, so a committed one both breaks every other machine's build and
+# publishes the maintainer's install layout and version.
+#
+# You can skip this file entirely by setting NIAGARA_HOME in the environment instead --
+# settings.gradle.kts and genesisHaBridge-rt.gradle.kts both accept it.
+
+# The Niagara installation this module is built against.
+niagara_home=C:\Niagara\Niagara-4.15.1.16
+
+# NOTE: Niagara builds require a full JDK. Niagara's own bundled `jre` folder IS a full
+# JDK, despite the name -- point at it rather than a system JRE.
+#
+# auto-detect is OFF for the same reason jace-modules turns it off: a stray Java 8 JRE
+# with no tools.jar can win the toolchain pick and break compileJava. With auto-detect
+# and auto-download both off, Gradle uses ONLY the installations.paths entry below.
+org.gradle.java.installations.auto-detect=false
+org.gradle.java.installations.auto-download=false
+org.gradle.java.installations.paths=C:/Niagara/Niagara-4.15.1.16/jre
+
+# The Niagara plugin copies the finished jar into $niagara_home/modules on every build.
+# This property does NOT reliably stop it (the plugin attaches a doLast to `jar`, so it
+# is read too late) -- the real guard is in genesisHaBridge-rt.gradle.kts. Set here as
+# well, because defence in depth costs nothing.
+niagara.installModule=false
