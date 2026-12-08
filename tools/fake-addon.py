@@ -308,9 +308,48 @@ def lan_address() -> str:
         probe.close()
 
 
+USAGE = """A stand-in for the Niagara add-on, for testing the write path
+with no station.
+
+    python3 fake-addon.py [port]      default 8099
+
+Serves the endpoints the Niagara BMS integration calls, with a point list
+that exercises every branch of it. Writes are applied here and read back.
+Nothing it does touches a building."""
+
+
 def main() -> int:
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
-    server = Server(("0.0.0.0", port), Handler)
+    args = sys.argv[1:]
+    if args and args[0] in {"-h", "--help", "help"}:
+        print(USAGE)
+        return 0
+    # 8099 is the add-on's own ingress port, which is what the integration
+    # offers as its default, so leaving it alone saves a step.
+    if args:
+        try:
+            port = int(args[0])
+        except ValueError:
+            print(f"not a port number: {args[0]!r}",
+                  file=sys.stderr)
+            print(file=sys.stderr)
+            print(USAGE, file=sys.stderr)
+            return 2
+        if not 1 <= port <= 65535:
+            print(f"port out of range: {port}", file=sys.stderr)
+            return 2
+    else:
+        port = 8099
+
+    try:
+        server = Server(("0.0.0.0", port), Handler)
+    except OSError as err:
+        # Overwhelmingly "already in use", which on a second run is the first
+        # copy still holding the port -- worth saying rather than a traceback.
+        print(f"cannot listen on port {port}: {err}", file=sys.stderr)
+        print("Another copy may already be running. Stop it, or pass a",
+              file=sys.stderr)
+        print("different port:  python3 fake-addon.py 9000", file=sys.stderr)
+        return 1
 
     writable = [p for p in POINTS if p.get("allow_write")]
     print(f"Fake Niagara add-on on port {port}")

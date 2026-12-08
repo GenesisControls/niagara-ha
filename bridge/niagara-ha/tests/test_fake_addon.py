@@ -405,3 +405,48 @@ def test_a_real_handler_fault_is_still_reported(stub, capfd):
     out, _ = capfd.readouterr()
     assert "handler error: RuntimeError: deliberate" in out
     assert "Traceback" not in out
+
+
+# ── The command line, because somebody unfamiliar runs this ──────────────────
+
+@pytest.mark.parametrize("args,rc,expect", [
+    (["--help"], 0, "python3 fake-addon.py [port]"),
+    (["-h"], 0, "python3 fake-addon.py [port]"),
+    (["banana"], 2, "not a port number: 'banana'"),
+    (["99999"], 2, "port out of range: 99999"),
+    (["0"], 2, "port out of range: 0"),
+])
+def test_the_cli_refuses_bad_input_without_a_traceback(
+        stub, capsys, monkeypatch, args, rc, expect):
+    """`--help` used to die on int(sys.argv[1]). A traceback is a poor first
+    impression from the one file whose job is to make testing easy."""
+    monkeypatch.setattr(sys, "argv", ["fake-addon.py", *args])
+    assert stub.main() == rc
+    out = capsys.readouterr()
+    assert expect in out.out + out.err
+    assert "Traceback" not in out.out + out.err
+
+
+def test_a_port_already_taken_is_explained(stub, capsys, monkeypatch):
+    """Running a second copy is the likely mistake, and the message has to
+    name it -- on Linux, where this is run, a listening socket is exclusive.
+    """
+    import socket as _socket
+
+    held = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+    # Windows hands the port to whoever asks unless told otherwise; on Linux
+    # listening is already exclusive, so this only matters for this test.
+    if hasattr(_socket, "SO_EXCLUSIVEADDRUSE"):
+        held.setsockopt(_socket.SOL_SOCKET, _socket.SO_EXCLUSIVEADDRUSE, 1)
+    held.bind(("0.0.0.0", 0))
+    held.listen(1)
+    port = held.getsockname()[1]
+    try:
+        monkeypatch.setattr(sys, "argv", ["fake-addon.py", str(port)])
+        assert stub.main() == 1
+        err = capsys.readouterr().err
+        assert f"cannot listen on port {port}" in err
+        assert "Another copy may already be running" in err
+        assert "Traceback" not in err
+    finally:
+        held.close()
