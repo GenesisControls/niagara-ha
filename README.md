@@ -32,11 +32,14 @@ That is the whole reason this needs no station module and no second protocol.
 | 3. Rules every write obeys | [docs/WRITE-PATH.md](docs/WRITE-PATH.md) |
 | 4. The write API | [docs/API.md](docs/API.md) |
 | 5. Write-capable Home Assistant entities | [docs/ENTITIES.md](docs/ENTITIES.md) — **done** |
-| 6. Check the entity contract against a real Home Assistant | [docs/INSTALL-PRODUCTION.md](docs/INSTALL-PRODUCTION.md) — 12-file delta, awaiting the log |
+| 6. Check the entity contract against a real Home Assistant | [docs/STUB-TEST.md](docs/STUB-TEST.md) — install fresh, point it at a stub, **awaiting the log** |
+| 6b. The same against an instance that already runs the read-only bridge | [docs/INSTALL-PRODUCTION.md](docs/INSTALL-PRODUCTION.md) — 12-file delta; cannot exercise the controls |
 
-793 tests pass. Nine fail, and did before this fork touched anything — they
+830 tests pass. Nine fail, and did before this fork touched anything — they
 are Windows-specific and recorded as the baseline in
-[bridge/UPSTREAM.md](bridge/UPSTREAM.md).
+[bridge/UPSTREAM.md](bridge/UPSTREAM.md). The installer has its own suite,
+`sh tools/test-install.sh tools/install-niagara-write.sh dist/niagara-write.1.zip`,
+70 checks, most about the cases where it must refuse.
 
 ## Prior art — the thing to fork
 
