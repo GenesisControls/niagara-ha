@@ -113,13 +113,44 @@ check "backed up there" "$([ -d "$HApath.bak" ] && echo yes || echo no)" "yes"
 check "did not touch any /config" "$([ -e "$R/config" ] && echo yes || echo no)" "no"
 rm -rf "$R"
 
-echo "7. a wrong path says where the config dir probably is"
+echo "7. an explicit CONFIG that is wrong names the likely right one"
+# The mistake this message exists for: on a current add-on /config is the
+# ADD-ON's config directory and looks entirely plausible, while the Home
+# Assistant one is /homeassistant.
 R=$(mktemp -d)
 mkdir -p "$R/nowhere"
 cp "$ZIP" "$R/niagara-write.1.zip"
 out=$(CONFIG="$R/nowhere" sh "$SCRIPT" "$R/niagara-write.1.zip" 2>&1); rc=$?
 check "exits non-zero" "$rc" "1"
-check "names the host path" "$(echo "$out" | grep -qc 'supervisor/homeassistant' && echo yes || echo no)" "yes"
+check "names /homeassistant" "$(echo "$out" | grep -q '/homeassistant' && echo yes || echo no)" "yes"
+check "says /config only looks right" "$(echo "$out" | grep -q "add-on's own config" && echo yes || echo no)" "yes"
+rm -rf "$R"
+
+echo "8. with the integration nowhere, it lists where it looked"
+R=$(mktemp -d)
+mkdir -p "$R/config" "$R/homeassistant"
+cp "$ZIP" "$R/niagara-write.1.zip"
+out=$(ROOT="$R" sh "$SCRIPT" "$R/niagara-write.1.zip" 2>&1); rc=$?
+check "exits non-zero" "$rc" "1"
+check "lists the candidates" "$(echo "$out" | grep -c "$R/")" "4"
+check "offers a way to search" "$(echo "$out" | grep -q 'find / -type d -name custom_components' && echo yes || echo no)" "yes"
+check "created nothing" "$([ -e "$R/config/custom_components" ] && echo yes || echo no)" "no"
+rm -rf "$R"
+
+echo "9. detection prefers /homeassistant over the add-on's own /config"
+# Both exist on a current add-on. Only one holds the integration, and
+# picking by existence rather than by content would pick the wrong one.
+R=$(mktemp -d)
+mkdir -p "$R/config/custom_components" "$R/homeassistant/custom_components/niagara"
+printf '{
+  "version": "3.34.0"
+}
+'     > "$R/homeassistant/custom_components/niagara/manifest.json"
+cp "$ZIP" "$R/niagara-write.1.zip"
+out=$(ROOT="$R" sh "$SCRIPT" "$R/niagara-write.1.zip" 2>&1); rc=$?
+check "exits zero" "$rc" "0"
+check "installed into /homeassistant" "$(version_of "$R/homeassistant/custom_components/niagara/manifest.json")" "3.34.0+write.1"
+check "left the add-on config alone" "$([ -e "$R/config/custom_components/niagara" ] && echo yes || echo no)" "no"
 rm -rf "$R"
 
 echo

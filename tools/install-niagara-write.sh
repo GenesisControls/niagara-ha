@@ -14,14 +14,21 @@
 # It also will not restart Home Assistant. That is your call, and it needs to
 # be a deliberate one.
 #
-# Where the config directory is depends on which shell you got:
+# The script finds the Home Assistant config directory itself, because where
+# it lives depends on where you are standing and getting it wrong is the
+# easiest mistake here:
 #
-#   Terminal & SSH add-on   /config          (the default; nothing to set)
+#   Terminal & SSH add-on   /homeassistant   -- and /config is the ADD-ON's
+#                                               own config, a different
+#                                               directory that looks right
+#   Older add-on versions   /config
 #   HA OS host shell        /mnt/data/supervisor/homeassistant
 #
-# On the host shell there is no /config, so point CONFIG at the real path:
+# It picks the first candidate that actually contains the integration, so it
+# cannot install into a directory that merely exists. Override with CONFIG if
+# your layout is unusual:
 #
-#     CONFIG=/mnt/data/supervisor/homeassistant sh install-niagara-write.sh
+#     CONFIG=/somewhere/else sh install-niagara-write.sh
 #
 # ROOT exists only so the script can be tested against a fake tree. Leave it
 # unset on a real instance.
@@ -29,9 +36,57 @@
 set -eu
 
 ROOT="${ROOT:-}"
-CONFIG="${CONFIG:-$ROOT/config}"
-ZIP="${1:-$CONFIG/niagara-write.1.zip}"
+
+#: Where to look, in order. The add-on's /homeassistant comes first: on a
+#: current add-on /config also exists but is the add-on's own config dir, so
+#: looking there first would find nothing and report the wrong problem.
+CANDIDATES="$ROOT/homeassistant $ROOT/config $ROOT/mnt/data/supervisor/homeassistant $ROOT/usr/share/hassio/homeassistant"
+
+if [ -n "${CONFIG:-}" ]; then
+    # Told explicitly: use it, and complain about that path rather than
+    # quietly searching somewhere else.
+    CONFIG="$CONFIG"
+else
+    CONFIG=""
+    for candidate in $CANDIDATES; do
+        if [ -f "$candidate/custom_components/niagara/manifest.json" ]; then
+            CONFIG="$candidate"
+            echo "Found the integration in $CONFIG."
+            break
+        fi
+    done
+    if [ -z "$CONFIG" ]; then
+        echo "REFUSED: could not find an installed Niagara integration." >&2
+        echo "Looked for custom_components/niagara/manifest.json under:" >&2
+        for candidate in $CANDIDATES; do
+            echo "    $candidate" >&2
+        done
+        echo "Find it with:" >&2
+        echo "    find / -type d -name custom_components 2>/dev/null" >&2
+        echo "then pass the directory holding it:" >&2
+        echo "    CONFIG=/your/config/dir sh $0" >&2
+        echo "Nothing was changed." >&2
+        exit 1
+    fi
+fi
+
 CC="$CONFIG/custom_components"
+
+# The zip is wherever you put it, which is not necessarily the config dir --
+# on the add-on, /config is the obvious place to upload to and is NOT where
+# the integration lives.
+if [ -n "${1:-}" ]; then
+    ZIP="$1"
+else
+    ZIP=""
+    for candidate in "$(dirname "$0")" "$ROOT/config" "$CONFIG" "$ROOT/root" "$ROOT/tmp"; do
+        if [ -f "$candidate/niagara-write.1.zip" ]; then
+            ZIP="$candidate/niagara-write.1.zip"
+            break
+        fi
+    done
+    [ -n "$ZIP" ] || ZIP="$CONFIG/niagara-write.1.zip"
+fi
 TARGET="$CC/niagara"
 BACKUP="$CC/niagara.bak"
 WANT_BEFORE="3.34.0"
@@ -51,10 +106,9 @@ read_version() {
 # -- Everything is checked before anything is touched ------------------------
 
 [ -f "$ZIP" ] || die "no zip at $ZIP. Upload it to /config/ first."
-[ -d "$CC" ] || die "$CC does not exist.
-If this is the Home Assistant OS host shell rather than the Terminal & SSH
-add-on, the config directory is somewhere else. Try:
-    CONFIG=/mnt/data/supervisor/homeassistant sh $0"
+[ -d "$CC" ] || die "$CC does not exist, so CONFIG=$CONFIG is not a Home
+Assistant config directory. On the Terminal & SSH add-on it is /homeassistant;
+/config there is the add-on's own config and only looks right."
 [ -d "$TARGET" ] || die "$TARGET does not exist. The Niagara integration does
 not look installed here, and this script only updates an existing install."
 [ -f "$TARGET/manifest.json" ] || die "$TARGET has no manifest.json."
