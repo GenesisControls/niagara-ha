@@ -1,0 +1,281 @@
+"""The stub add-on must produce the entities it promises.
+
+`tools/fake-addon.py` exists so real Home Assistant can be pointed at
+something that serves writable points. That is only worth anything if its
+payload really does drive the integration down every branch it claims to --
+otherwise a clean run against it proves nothing, which is the worst possible
+outcome for a test fixture.
+
+So these run the stub's own HTTP responses through the real parsing in
+coordinator.py and the real `async_setup_entry` of each platform, and assert
+the entity list. If someone edits the point list in the stub and quietly
+drops the only enum, or the only unbounded number, this says so.
+"""
+
+import importlib.util
+import json
+import sys
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hastub  # noqa: E402
+
+hastub.install()
+hastub.mount_integration()
+
+from custom_components.niagara import number as number_mod  # noqa: E402
+from custom_components.niagara import select as select_mod  # noqa: E402
+from custom_components.niagara import switch as switch_mod  # noqa: E402
+from custom_components.niagara.coordinator import (  # noqa: E402
+    NiagaraPoint,
+    _as_float,
+)
+
+from test_ha_controls import FakeCoordinator, _entry, _hass, run  # noqa: E402
+
+TOOLS = Path(__file__).resolve().parents[3] / "tools" / "fake-addon.py"
+
+
+def load_stub():
+    """Import fake-addon.py, whose name is not a Python identifier."""
+    spec = importlib.util.spec_from_file_location("fake_addon", TOOLS)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def stub():
+    assert TOOLS.is_file(), f"no stub at {TOOLS}"
+    return load_stub()
+
+
+@pytest.fixture(scope="module")
+def server(stub):
+    """The stub actually serving, on a port the OS picks."""
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), stub.Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+def get(base, path):
+    # urlopen raises on 4xx, and a 404 is a real answer here -- it is how the
+    # stub says it has no alarm console.
+    try:
+        with urllib.request.urlopen(base + path, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read())
+
+
+def post(base, path, payload):
+    req = urllib.request.Request(
+        base + path, data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read())
+
+
+def points_from(payload):
+    """The real parsing out of coordinator._fetch_points, not a copy of it."""
+    points = {}
+    for p in payload["points"]:
+        raw = p.get("value")
+        points[p["path"]] = NiagaraPoint(
+            path=p["path"],
+            name=p.get("name", ""),
+            value=str(raw) if raw is not None else None,
+            point_type=p.get("type", "unknown"),
+            unit=p.get("unit", "") or None,
+            writable=p.get("writable", False),
+            allow_write=p.get("allow_write", False),
+            write_level=p.get("write_level"),
+            minimum=_as_float(p.get("minimum")),
+            maximum=_as_float(p.get("maximum")),
+            enum_range=p.get("enum_range", []),
+            group=p.get("group", "Ungrouped"),
+            precision=p.get("precision"),
+        )
+    return points
+
+
+def entities_of(module, points):
+    coordinator = FakeCoordinator(points.values())
+    added: list = []
+    run(module.async_setup_entry(
+        _hass(coordinator), _entry(), lambda e: added.extend(e)))
+    return added
+
+
+@pytest.fixture(scope="module")
+def parsed(server):
+    status, payload = get(server, "/api/integration/points")
+    assert status == 200
+    return points_from(payload)
+
+
+# ── What it serves ───────────────────────────────────────────────────────────
+
+def test_the_config_flow_gets_what_it_checks_for(server):
+    """The flow reads `enabled` and `total` and nothing else; without them it
+    reports the add-on as unreachable."""
+    status, payload = get(server, "/api/integration/points")
+    assert status == 200
+    assert payload["total"] == len(payload["points"])
+    assert payload["enabled"] == len(payload["points"])
+
+
+def test_values_carry_no_seq_so_the_listener_stands_down(server):
+    """With a `seq` the integration would hold a long-poll open that this
+    stub never completes, and every refresh would wait on it."""
+    status, payload = get(server, "/api/integration/values")
+    assert status == 200
+    assert "seq" not in payload
+
+
+def test_the_alarm_console_404s_rather_than_erroring(server):
+    """404 is a supported answer and means no alarm entities. Anything else
+    would be logged as a fault on every poll."""
+    status, _ = get(server, "/api/integration/alarms")
+    assert status == 404
+
+
+def test_held_is_served_because_something_is_writable(server):
+    status, payload = get(server, "/api/write/held")
+    assert status == 200
+    assert "held" in payload
+
+
+# ── The entities it is supposed to produce ───────────────────────────────────
+
+def _names(entities):
+    return sorted(e._point.name for e in entities)
+
+
+def test_it_produces_the_four_numbers(parsed):
+    assert _names(entities_of(number_mod, parsed)) == [
+        "DuctPressureSetpoint", "FanSpeedCommand",
+        "SupplyAirSetpoint", "UnboundedSetpoint",
+    ]
+
+
+def test_it_produces_both_switches(parsed):
+    assert _names(entities_of(switch_mod, parsed)) == [
+        "FanEnable", "ReceptacleCircuit",
+    ]
+
+
+def test_it_produces_the_one_select(parsed):
+    assert _names(entities_of(select_mod, parsed)) == ["OccupancyCommand"]
+
+
+def test_a_bounded_setpoint_is_a_slider_with_the_stations_bounds(parsed):
+    entity = next(e for e in entities_of(number_mod, parsed)
+                  if e._point.name == "SupplyAirSetpoint")
+    assert (entity._attr_native_min_value, entity._attr_native_max_value) == (10.0, 20.0)
+    assert str(entity._attr_mode) == "slider"
+    assert entity._attr_native_step == pytest.approx(0.1)
+    assert entity._attr_device_class == "temperature"
+
+
+def test_a_point_with_no_range_is_a_box(parsed):
+    entity = next(e for e in entities_of(number_mod, parsed)
+                  if e._point.name == "DuctPressureSetpoint")
+    assert str(entity._attr_mode) == "box"
+
+
+def test_the_float32_sentinels_do_not_become_a_range(parsed):
+    """The whole reason the stub carries this point: 3.4e38 read as a bound
+    would give a slider spanning the float range, and read as 3.4 -- the
+    earlier bug -- would give a maximum that looks deliberate."""
+    point = parsed["/Station1/AHU1/UnboundedSetpoint"]
+    assert point.minimum is None and point.maximum is None
+    entity = next(e for e in entities_of(number_mod, parsed)
+                  if e._point.name == "UnboundedSetpoint")
+    assert str(entity._attr_mode) == "box"
+
+
+def test_an_integer_point_steps_by_one(parsed):
+    entity = next(e for e in entities_of(number_mod, parsed)
+                  if e._point.name == "FanSpeedCommand")
+    assert entity._attr_native_step == 1.0
+
+
+def test_the_receptacle_is_the_only_outlet(parsed):
+    classes = {e._point.name: e._attr_device_class
+               for e in entities_of(switch_mod, parsed)}
+    assert classes["ReceptacleCircuit"] == "outlet"
+    assert classes["FanEnable"] is None
+
+
+@pytest.mark.parametrize("name,why", [
+    ("ModeCommand", "an enum with an empty range"),
+    ("StatusText", "a string, which writer.encode refuses"),
+    ("NotAllowedSetpoint", "writable but not allowed"),
+])
+def test_the_points_that_must_produce_nothing(parsed, name, why):
+    everything = (entities_of(number_mod, parsed)
+                  + entities_of(switch_mod, parsed)
+                  + entities_of(select_mod, parsed))
+    assert name not in _names(everything), f"{name} is {why}"
+
+
+# ── The write round trip ─────────────────────────────────────────────────────
+
+def test_a_write_is_applied_and_reads_back(server):
+    path = "/Station1/AHU1/SupplyAirSetpoint"
+    status, result = post(server, "/api/write",
+                          {"path": path, "value": 17.5, "actor": "test"})
+    assert status == 200
+    assert result["outcome"] == "applied"
+
+    _s, values = get(server, "/api/integration/values")
+    assert values[path]["value"] == 17.5
+
+
+def test_a_write_shows_up_as_held(server):
+    path = "/Station1/AHU1/FanEnable"
+    post(server, "/api/write", {"path": path, "value": False, "actor": "test"})
+    _s, payload = get(server, "/api/write/held")
+    assert path in payload["held"]
+    assert payload["held"][path]["level"] == 14
+
+
+def test_releasing_gives_the_point_back(server):
+    path = "/Station1/L1/ReceptacleCircuit"
+    post(server, "/api/write", {"path": path, "value": True, "actor": "test"})
+    status, result = post(server, "/api/write/release", {"path": path})
+    assert status == 200
+    assert result["outcome"] == "released"
+    _s, payload = get(server, "/api/write/held")
+    assert path not in payload["held"]
+
+
+def test_writing_a_point_nobody_allowed_is_refused_with_409(server):
+    """The status the integration turns into a visible error rather than a
+    silent nothing, so it needs to be the real one."""
+    status, result = post(server, "/api/write",
+                          {"path": "/Station1/AHU1/NotAllowedSetpoint",
+                           "value": 25.0, "actor": "test"})
+    assert status == 409
+    assert result["outcome"] == "refused"
+
+
+def test_a_boolean_round_trips_as_the_station_spells_it(server):
+    """Written as a Python bool, read back as the string a station reports,
+    which is what `truthy` then has to cope with."""
+    path = "/Station1/AHU1/FanEnable"
+    post(server, "/api/write", {"path": path, "value": True, "actor": "test"})
+    _s, values = get(server, "/api/integration/values")
+    assert values[path]["value"] == "true"

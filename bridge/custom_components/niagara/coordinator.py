@@ -61,13 +61,22 @@ def _as_float(raw) -> float | None:
     as null. It is parsed defensively anyway: a bad bound on one point must
     not take down the whole point list, and a number entity with a bound of
     the string "30" raises inside Home Assistant rather than here.
+
+    The float32 limits are discarded, as the add-on's own facet parsing
+    does. Niagara writes those for a facet with no bound, and they reach a
+    number entity as a perfectly valid pair -- min below max, both finite --
+    so nothing downstream would reject them. The result is a slider spanning
+    6.8e38, which is useless and looks like a fault. The add-on filters them
+    already; this is the same rule at the other end of the wire, for a
+    points.yaml written before it did.
     """
     if raw is None:
         return None
     try:
-        return float(raw)
+        value = float(raw)
     except (TypeError, ValueError):
         return None
+    return None if abs(value) >= 1e30 else value
 
 
 SKIP_SEGMENTS = frozenset({
