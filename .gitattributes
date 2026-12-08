@@ -1,0 +1,5 @@
+# A shell script with CRLF endings fails on Home Assistant with an
+# unhelpful error, because /bin/sh reads the \r as part of the command.
+# tools/install-niagara-write.sh is handed to a Home Assistant instance, so
+# its endings must survive a checkout on Windows.
+*.sh text eol=lf
