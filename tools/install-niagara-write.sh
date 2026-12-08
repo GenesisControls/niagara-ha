@@ -30,6 +30,16 @@
 #
 #     CONFIG=/somewhere/else sh install-niagara-write.sh
 #
+# On an instance that has never run this integration there is no installed
+# copy to be a delta against, and the gate above has nothing to check. Say so
+# and it will install the whole folder from scratch:
+#
+#     FRESH=1 sh install-niagara-write.sh
+#
+# That is a deliberate opt-in because the refusal is the point of the script:
+# "no install found" is far more often the wrong config directory than a
+# genuinely empty one.
+#
 # ROOT exists only so the script can be tested against a fake tree. Leave it
 # unset on a real instance.
 
@@ -55,6 +65,19 @@ else
             break
         fi
     done
+    if [ -z "$CONFIG" ] && [ -n "${FRESH:-}" ]; then
+        # Nothing to find, so fall back to what marks a Home Assistant config
+        # directory at all. Only with FRESH: without it, an empty-looking
+        # directory is a symptom, not a destination.
+        for candidate in $CANDIDATES; do
+            if [ -f "$candidate/configuration.yaml" ]; then
+                CONFIG="$candidate"
+                echo "No installed copy; FRESH is set, so installing into"
+                echo "$CONFIG (it holds configuration.yaml)."
+                break
+            fi
+        done
+    fi
     if [ -z "$CONFIG" ]; then
         echo "REFUSED: could not find an installed Niagara integration." >&2
         echo "Looked for custom_components/niagara/manifest.json under:" >&2
@@ -65,6 +88,10 @@ else
         echo "    find / -type d -name custom_components 2>/dev/null" >&2
         echo "then pass the directory holding it:" >&2
         echo "    CONFIG=/your/config/dir sh $0" >&2
+        if [ -z "${FRESH:-}" ]; then
+            echo "If this instance has never run the Niagara integration, say so:" >&2
+            echo "    FRESH=1 sh $0" >&2
+        fi
         echo "Nothing was changed." >&2
         exit 1
     fi
@@ -95,7 +122,10 @@ TARGET="$CC/niagara"
 #: nobody looks for when something behaves oddly later.
 BACKUP="$CONFIG/niagara.bak"
 WANT_BEFORE="3.34.0"
-WANT_AFTER="3.34.0+write.1"
+#: Any build of this fork, rather than one pinned version. The point version
+#: changes every time the code does, and a script that has to be edited in
+#: step with it is a script that will one day refuse a correct install.
+FORK_PREFIX="3.34.0+write."
 
 die() {
     echo "REFUSED: $1" >&2
@@ -111,21 +141,43 @@ read_version() {
 # -- Everything is checked before anything is touched ------------------------
 
 [ -f "$ZIP" ] || die "no zip at $ZIP. Upload it to /config/ first."
-[ -d "$CC" ] || die "$CC does not exist, so CONFIG=$CONFIG is not a Home
+if [ ! -d "$CC" ]; then
+    # On an instance that has never had a custom integration this directory
+    # does not exist yet, which is ordinary -- but only when the config dir
+    # itself is real. Judge that by configuration.yaml, not by this.
+    if [ -n "${FRESH:-}" ] && [ -f "$CONFIG/configuration.yaml" ]; then
+        mkdir -p "$CC"
+        echo "Created $CC (this instance had no custom integrations)."
+    else
+        die "$CC does not exist, so CONFIG=$CONFIG is not a Home
 Assistant config directory. On the Terminal & SSH add-on it is /homeassistant;
 /config there is the add-on's own config and only looks right."
-[ -d "$TARGET" ] || die "$TARGET does not exist. The Niagara integration does
-not look installed here, and this script only updates an existing install."
-[ -f "$TARGET/manifest.json" ] || die "$TARGET has no manifest.json."
-
-before="$(read_version "$TARGET/manifest.json")"
-[ -n "$before" ] || die "could not read a version from $TARGET/manifest.json."
+    fi
+fi
+FRESH_INSTALL=no
+if [ ! -f "$TARGET/manifest.json" ]; then
+    # Nothing installed. Refuse unless told that is expected: the overwhelmingly
+    # likely cause is the wrong config directory, and creating the folder there
+    # would leave a second dead copy of the integration on the instance.
+    [ -n "${FRESH:-}" ] || die "$TARGET has no manifest.json, so the Niagara
+integration does not look installed here. Either CONFIG is the wrong directory,
+or this instance has never run it -- if that is the case, say so:
+    FRESH=1 sh $0"
+    FRESH_INSTALL=yes
+    before=""
+    echo "Nothing installed at $TARGET; installing the whole integration."
+else
+    before="$(read_version "$TARGET/manifest.json")"
+    [ -n "$before" ] || die "could not read a version from $TARGET/manifest.json."
+fi
 
 case "$before" in
+    "")
+        ;;
     "$WANT_BEFORE")
         echo "Installed version is $before, as expected."
         ;;
-    "$WANT_AFTER")
+    "$FORK_PREFIX"*)
         echo "Version $before is already installed; re-installing over it."
         ;;
     *)
@@ -151,12 +203,14 @@ fi
 
 # -- Back up, once ----------------------------------------------------------
 
-if [ -e "$BACKUP" ]; then
+if [ "$FRESH_INSTALL" = yes ]; then
+    echo "No backup made: there was no previous install to preserve."
+elif [ -e "$BACKUP" ]; then
     # Never overwrite an existing backup: on a second run that would replace
     # the known-good copy with the already-modified one, leaving nothing to
     # roll back to.
     echo "Keeping the existing backup at $BACKUP."
-elif [ "$before" = "$WANT_AFTER" ]; then
+elif [ "${before#"$FORK_PREFIX"}" != "$before" ]; then
     # Backing up a copy of what we are about to install preserves nothing and
     # only looks like safety. Say so rather than making a reassuring noise.
     echo "No backup made: $before is already this version, so there is"
@@ -171,8 +225,8 @@ fi
 unpack "$ZIP" "$CC"
 
 after="$(read_version "$TARGET/manifest.json")"
-if [ "$after" != "$WANT_AFTER" ]; then
-    echo "WARNING: manifest now reads '$after', expected '$WANT_AFTER'." >&2
+if [ "${after#"$FORK_PREFIX"}" = "$after" ]; then
+    echo "WARNING: manifest now reads '$after', expected $FORK_PREFIX*." >&2
     echo "The unpack may not have gone where it should. Your backup is at" >&2
     echo "$BACKUP." >&2
     exit 1
@@ -197,6 +251,11 @@ echo
 echo "Now restart Home Assistant: Settings > System > top right > Restart."
 echo "A config-entry reload is not enough; changed Python is only re-imported"
 echo "on a restart."
+if [ "$FRESH_INSTALL" = yes ]; then
+    echo
+    echo "Then add it: Settings > Devices & Services > Add integration >"
+    echo "Niagara BMS. It will ask for the add-on's address."
+fi
 echo
 if [ -d "$BACKUP" ]; then
     echo "To roll back:"

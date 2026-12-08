@@ -1,5 +1,11 @@
 # Putting the forked integration on the production instance
 
+> **This is not the route for an instance that has never run the Niagara
+> integration.** It upgrades an installed copy in place, and the version gate
+> below refuses when it finds nothing to upgrade. For a clean instance — and
+> for the only test that actually exercises the controls — see
+> [STUB-TEST.md](STUB-TEST.md).
+
 No archive needed. You already have this integration installed, so only
 **12 files** change — all of them text, none binary, and nothing is deleted.
 Everything else in `/config/custom_components/niagara/` stays exactly as it is.
@@ -34,7 +40,7 @@ Eight replace a file you have:
 
 | Replaced file | Why |
 |---|---|
-| `manifest.json` | Version becomes `3.34.0+write.1`, so the log says which code is running |
+| `manifest.json` | Version becomes `3.34.0+write.N`, so the log says which code is running |
 | `__init__.py` | Forwards the three new platforms |
 | `coordinator.py` | Reads `allow_write`, the point's range, and what is held; the write and release calls |
 | `climate.py` | Setters write instead of raising; setpoint bounds come from the point |
@@ -57,12 +63,16 @@ sh /config/install-niagara-write.sh
 It reads the installed version first and stops, touching nothing, if it is
 not `3.34.0`. Then it backs up to `niagara.bak` — once; a second run keeps
 the original backup rather than replacing it with the already-modified copy —
-unpacks, confirms the manifest now reads `3.34.0+write.1`, checks all four new
+unpacks, confirms the manifest now reads `3.34.0+write.*`, checks all four new
 files landed, and prints the rollback command. It does not restart Home
 Assistant; that stays a deliberate act.
 
-It is tested against a fake `/config`: `tools/test-install.sh`, 26 checks,
-most of them about the cases where it must *not* act.
+It is tested against a fake `/config`: `tools/test-install.sh`, 70 checks,
+most of them about the cases where it must *not* act. It finds the config
+directory by looking for the integration in it rather than by guessing a path,
+which is the mistake that cost two attempts: on a current Terminal & SSH
+add-on `/config` is the **add-on's own** config directory, and Home
+Assistant's is `/homeassistant`.
 
 ## By hand, file by file
 

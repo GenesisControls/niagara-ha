@@ -279,3 +279,72 @@ def test_a_boolean_round_trips_as_the_station_spells_it(server):
     post(server, "/api/write", {"path": path, "value": True, "actor": "test"})
     _s, values = get(server, "/api/integration/values")
     assert values[path]["value"] == "true"
+
+
+# ── The whole inventory, because a doc now promises it ───────────────────────
+
+ALL_PLATFORMS = ("number", "switch", "select", "binary_sensor", "sensor")
+
+
+def every_entity(points):
+    """Every entity all five platforms produce, by platform."""
+    import importlib
+    out = {}
+    for name in ALL_PLATFORMS:
+        module = importlib.import_module(f"custom_components.niagara.{name}")
+        out[name] = entities_of(module, points)
+    return out
+
+
+def test_the_entity_count_docs_STUB_TEST_promises(parsed):
+    """docs/STUB-TEST.md tells somebody what to look for in a real Home
+    Assistant and to report anything else as a fault. A platform change that
+    quietly moves these numbers would turn that doc into a false accusation
+    against their instance, which is worse than no doc.
+    """
+    counts = {k: len(v) for k, v in every_entity(parsed).items()}
+    assert counts == {
+        "number": 4,
+        "switch": 2,
+        "select": 1,
+        "binary_sensor": 12,  # 2 boolean + 9 per-point held + 1 anything-held
+        "sensor": 9,
+    }
+    assert sum(counts.values()) == 28
+
+
+def test_a_held_sensor_exists_even_where_no_control_does(parsed):
+    """ModeCommand and StatusText get no control -- one has an empty enum
+    range, the other is a string -- but the add-on still allows writing them,
+    so the station can be held at a level Home Assistant cannot drive. The
+    held sensor is the only thing that would show that, so it stays.
+    """
+    held = [e for e in every_entity(parsed)["binary_sensor"]
+            if type(e).__name__ == "NiagaraPointHeld"]
+    names = {e._point.name for e in held}
+    assert {"ModeCommand", "StatusText"} <= names
+    assert len(held) == 9, "one per allow_write point"
+
+
+def test_a_writable_point_is_both_a_sensor_and_a_control(parsed):
+    """Upstream gives every point a read-only sensor; this fork adds a control
+    on top rather than replacing it. So a writable point appears twice, and
+    the two share a unique id.
+
+    That is not a clash: Home Assistant keys the entity registry by
+    (domain, platform, unique_id) -- entity_registry.py, `_index_entry` --
+    and the domains differ. Asserted here because it looks exactly like the
+    bug it is not, and the next person to see it should find this test.
+    """
+    everything = every_entity(parsed)
+    number = next(e for e in everything["number"]
+                  if e._point.name == "SupplyAirSetpoint")
+    sensor = next(e for e in everything["sensor"]
+                  if getattr(e, "_point", None)
+                  and e._point.name == "SupplyAirSetpoint")
+    assert number._attr_unique_id == sensor._attr_unique_id
+
+    for platform, entities in everything.items():
+        uids = [e._attr_unique_id for e in entities]
+        assert None not in uids, f"{platform} has an entity with no unique id"
+        assert len(set(uids)) == len(uids), f"{platform} repeats a unique id"
