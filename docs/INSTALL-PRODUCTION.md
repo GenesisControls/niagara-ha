@@ -1,10 +1,15 @@
 # Putting the forked integration on the production instance
 
-> **This is not the route for an instance that has never run the Niagara
-> integration.** It upgrades an installed copy in place, and the version gate
-> below refuses when it finds nothing to upgrade. For a clean instance — and
-> for the only test that actually exercises the controls — see
-> [STUB-TEST.md](STUB-TEST.md).
+> **For an instance that has never run the Niagara integration**, this
+> route refuses: it upgrades an installed copy in place and the version gate
+> below finds nothing to upgrade. Run the installer with `FRESH=1` instead,
+> which installs the whole folder — the zip carries all 28 files.
+>
+> Note that the controls themselves cannot be exercised here while the add-on
+> is the unmodified read-only one: `allow_write` is absent on every point, so
+> no `number`, `switch` or `select` entity is created. Verifying those needs
+> the new add-on against a station with one point exported for writing —
+> [BENCH-RELEASE-TEST.md](BENCH-RELEASE-TEST.md).
 
 No archive needed. You already have this integration installed, so only
 **12 files** change — all of them text, none binary, and nothing is deleted.
