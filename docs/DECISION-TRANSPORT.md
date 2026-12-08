@@ -11,7 +11,7 @@ here.
 |---|---|---|
 | Licensed on this JACE | **no** | **yes** |
 | Transport | HTTPS, TCP, routable | UDP 47808, broadcast discovery |
-| Authentication | HTTP Basic per user, over TLS | **none** |
+| Authentication | HTTP Basic per user, over TLS | **none** on /IP; TLS 1.3 + certs on /SC, not yet usable from Python |
 | Priority array | Niagara's, via a reserved export input | **native and standard** |
 | Self-expiring hold | **yes** (`override` with a duration) | **no** |
 | Release | `auto` op | write Null at the priority |
@@ -150,6 +150,86 @@ assumed — one station, discovered through one vendor's export table.
 becomes one BACnet client among many, which argues for a project of its own
 rather than carrying another author's read-only-Niagara licence, name and
 issue tracker.
+
+## BACnet/SC — the right answer, not yet available
+
+BACnet/SC (Secure Connect, ASHRAE 135 addendum) would close **both** of the
+regressions above. It is a different datalink: WebSocket over **TLS 1.3**,
+with per-node operational certificates, hub-and-spoke rather than broadcast.
+So it is authenticated, encrypted, and routable — no UDP 47808, no Who-Is
+broadcast, no BBMD to cross a subnet. On paper it is better than oBIX on both
+counts, because mutual certificate authentication beats HTTP Basic.
+
+It should be the target. It cannot be the prerequisite.
+
+### One thing it does not fix
+
+SC provides **authentication and encryption, not authorization**. An
+authenticated SC node can still write priority 1 to any commandable object.
+So SC does not remove the need for write-policy enforcement — that stays a
+separate concern under either datalink, and it is worth being clear about
+before SC gets treated as "the security problem, solved".
+
+### Niagara side: available, but check the licence
+
+Standard in Niagara from **4.11**, and this station is 4.15. However,
+Tridium's own datasheet says hosting a hub requires **BACnet/SC licence
+features**, and that licensing may be **hub or node only**. At least one hub
+is required, and every node holds an outbound connection to a primary hub.
+
+Given that this licence has already surprised us once, read it rather than
+assume it. Node-only licensing, or none, changes the topology: the hub then
+has to live somewhere else.
+
+Practical notes from the field write-ups: the hub URI path must match on hub
+and client, and the default port 443 collides with the station's own web
+server on some hardware.
+
+### Home Assistant side: this is the blocker
+
+`bacpypes3` 0.1.1 ships a `websockets` extra and SC **message codecs**. What
+it does not ship is a usable **node datalink**: the hub connector, the
+Connect-Request / Connect-Accept handshake, TLS **client certificates**,
+heartbeat and failover.
+
+That work is [PR #149](https://github.com/JoelBender/BACpypes3/pull/149),
+opened 2026-07-03 and **still open** as of 2026-12-07 — actively touched, so
+not abandoned, but unmerged after five months. Its author reports verifying it
+against a production hub.
+
+Without client certificates there is no SC node, because the operational
+certificate *is* the authentication. So SC is not available to a Python add-on
+today.
+
+Other routes, if SC were wanted sooner:
+
+- **`bacnet-stack` has `src/bacnet/datalink/bsc`** — full SC in C. It is on
+  the exclusion list in `ups-pi-adapter/tools/vendor_bacnet.py` as "websockets,
+  not BACnet/IP", so it was scoped out rather than ruled out. Its licences
+  have not been through that script's gate, so they are unverified.
+- **[`cB-Sigma/bacnet`](https://github.com/cB-Sigma/bacnet)** — pure Go, does
+  SC. Client only, so it does not cover the Home Assistant-as-server half.
+- **[`GalaxyGorilla/bacnet-shield`](https://github.com/GalaxyGorilla/bacnet-shield)**
+  — a proxy that puts an SC (TLS 1.3) front leg on legacy BACnet/IP devices,
+  with an IP allow-list, per-client rate limits and **object/property-scoped
+  write policy**. Architecturally the most interesting of the three: it gets
+  the SC benefit without SC in the Home Assistant stack, and its write policy
+  addresses the authorization gap that SC itself leaves open.
+
+### What this means for the build
+
+Build on **BACnet/IP**, and keep the datalink behind an interface so SC drops
+in when PR #149 lands rather than becoming a rewrite. Treat the segment as a
+trust boundary in the meantime, exactly as recorded above.
+
+And note the scope limit: the IRM controllers do not speak SC. It would secure
+the Home Assistant-to-station hop and any other SC-capable node — not the
+building.
+
+> `bacpypes3`'s licence metadata is inconsistent: its `pyproject.toml` says
+> MIT, a classifier says BSD, and PyPI reports none. Both candidates are
+> permissive, but pin a version and record which licence text that version
+> actually shipped.
 
 ## The two things to settle before building
 
