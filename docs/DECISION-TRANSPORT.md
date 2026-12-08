@@ -1,0 +1,165 @@
+# oBIX or BACnet — the transport decision
+
+**Supersedes [DECISION.md](DECISION.md) (oBIX export table, settled 2026-12-07).**
+That record was sound on its own terms and is kept as it stands, because the
+reasoning still holds wherever oBIX export is licensed. It is not licensed
+here.
+
+## The short version
+
+| | oBIX | BACnet |
+|---|---|---|
+| Licensed on this JACE | **no** | **yes** |
+| Transport | HTTPS, TCP, routable | UDP 47808, broadcast discovery |
+| Authentication | HTTP Basic per user, over TLS | **none** |
+| Priority array | Niagara's, via a reserved export input | **native and standard** |
+| Self-expiring hold | **yes** (`override` with a duration) | **no** |
+| Release | `auto` op | write Null at the priority |
+| Change notification | Watch service (HTTP long poll) | **COV subscription** |
+| Histories and alarms | same protocol, same connection | Trend Log / intrinsic reporting, painful |
+| Reach beyond Niagara | effectively none | **the industry standard** |
+| HA client state | **built, 1,517 lines, tested** | to build or adopt |
+
+**Decision: BACnet.** Not because it is the better protocol — on two axes it
+is clearly worse — but because oBIX export is not licensed on this station,
+and that is dispositive. Everything else is secondary to a protocol that
+cannot be switched on.
+
+## Where oBIX is genuinely better
+
+These are not consolations. They are real regressions to accept knowingly.
+
+### Security — the significant one
+
+oBIX runs over HTTPS with per-user HTTP Basic authentication. BACnet/IP has
+**no authentication and no encryption**. Any host on the subnet can write to
+any commandable object at any priority, including priority 1.
+
+That changes what the safety design is *for*. The `writer.py` guards — never
+level 1 or 2, level range checks, read-back classification — protect against
+**our own bugs**. They are not a security control, and under BACnet they
+protect nobody from anyone else. With oBIX, authentication at least decided
+who could write at all.
+
+So moving to BACnet makes **network segmentation the only real control**. The
+VLAN carrying BACnet/IP is now a trust boundary, and it must be treated as
+one. BACnet/SC adds TLS, but it is a different datalink, new, and not what
+the IRM controllers speak.
+
+### No self-expiring hold
+
+Niagara's `override` carries a duration and the station releases the level
+when it lapses. That is why [DECISION.md](DECISION.md) could drop the
+dead-man timer: a hold survived Home Assistant being restarted, upgraded or
+disconnected, and expired on its own regardless.
+
+BACnet has no timed override at the protocol level. A priority written stays
+written until something writes Null to it. If Home Assistant dies holding
+priority 14, it holds **until someone notices**.
+
+Mitigation is engineering, not protocol: either Home Assistant refreshes its
+holds on an interval and the station releases on comm loss, or the station
+carries a per-point watchdog. Both are station-side work that oBIX made
+unnecessary. Note this is a *recovery* problem, not a safety one — a stuck
+hold at 14 still sits below station logic and cannot break the building — but
+it is a real operational regression.
+
+### Transport
+
+HTTPS routes. It crosses subnets, traverses NAT, works down a VPN or the
+existing JACE tunnel, uses one TCP port, and needs no broadcast.
+
+BACnet/IP needs UDP 47808 and relies on broadcast for discovery (Who-Is /
+I-Am). It does not cross subnets without a BBMD, and only one process per
+host may bind the port. For a remotely connected site this is the harder
+proposition by some distance.
+
+### One protocol for everything
+
+oBIX carried reads, writes, histories and alarms over one connection with one
+credential. BACnet does reads and writes natively; trends mean Trend Log
+objects, and alarms mean intrinsic reporting with event enrollment and
+notification classes, which is genuinely unpleasant.
+
+**This currently costs nothing** — schedules and alarms are explicitly out of
+scope. It is listed because that may change, and the cost would land later.
+
+## Where BACnet is better
+
+### It is licensed, and oBIX is not
+
+This decides it. `obixDriver` with `export=true` is a niche addition that this
+licence does not carry. `bacnet` is the JACE's reason for existing — it polls
+the IRM controllers — and export is available.
+
+And there is a way to need even less of the station's licence: **make Home
+Assistant the BACnet server.** Then the JACE only ever acts as a *client*,
+which every JACE can do, and writes into Home Assistant's objects. No
+`export=true` required on the station at all. Worth knowing for sites whose
+licence is thinner than this one's.
+
+### The priority array is standard, not a Niagara arrangement
+
+Under oBIX the 16-level array was reachable only because Niagara's export
+descriptor reserved an input, and the safety property depended on Niagara
+faulting a descriptor whose level was already linked. Clever, and specific to
+one vendor's driver.
+
+In BACnet the priority array *is the standard*: write at a priority,
+relinquish by writing Null, `Relinquish_Default` underneath. Every client and
+every tool understands it, and `writer.py` was written around exactly this
+model — so the rules transfer rather than being adapted.
+
+What is lost is Niagara's **link nub**, which made Framework logic unable to
+contend for the reserved level and faulted the configuration otherwise. The
+standard offers no equivalent; getting the level right becomes an engineering
+discipline rather than something the station refuses to get wrong.
+
+### COV beats long polling
+
+oBIX change notification is the Watch service over HTTP long poll. BACnet has
+COV subscriptions: native push, efficient, widely implemented. Straightforwardly
+better.
+
+### Reach
+
+oBIX is Niagara-only in practice. BACnet is the industry standard — and this
+is the strategic difference. A Home Assistant that speaks BACnet both ways is
+visible to **any** head-end, works against the IRM controllers directly, and
+is not a one-vendor integration. That is a product; the oBIX client was a
+bridge to one station.
+
+It also matches where the expertise already is: `ups-pi-adapter` and
+`ups-to-esp32` are BACnet servers, and the licence analysis in
+`ups-pi-adapter/tools/vendor_bacnet.py` is better than most.
+
+## What the oBIX work was worth
+
+Not wasted, and not reusable as code either. Be honest about which is which.
+
+**Transfers:** `writer.py` — the level guards, `check_level`,
+`classify_readback`, the audit trail. Protocol-pure, and written for the
+priority-array model BACnet makes standard. The Home Assistant entity
+platforms (`number`, `switch`, `select`, `climate`, `fan`, the held sensors,
+the release service) map onto BACnet objects with their data source swapped.
+
+**Does not transfer:** `obix_client.py`, 1,517 lines. And the architecture it
+assumed — one station, discovered through one vendor's export table.
+
+**Changes shape:** this stops being a fork of a Niagara bridge. Niagara
+becomes one BACnet client among many, which argues for a project of its own
+rather than carrying another author's read-only-Niagara licence, name and
+issue tracker.
+
+## The two things to settle before building
+
+1. **Which priority level, and how a stuck hold is recovered.** The level is
+   the same answer as before — below station logic, 14 or 15. The recovery
+   question is new, because BACnet will not expire a hold for us.
+2. **Whether the server half already exists.** Responding to Who-Is/I-Am,
+   serving an object list, ReadPropertyMultiple, WriteProperty against a real
+   priority array and COV *as a server* is the substantial half.
+   `magliaral/ha-bacnet-hub` and `BlackCreekInd/ha-bacnet-bridge` are worth an
+   hour first. Both default to priorities that are wrong here — 8 is where
+   station logic lives, 16 is below fallback — so neither is usable as shipped
+   without changing that.

@@ -27,7 +27,8 @@ That is the whole reason this needs no station module and no second protocol.
 
 | Step | Where |
 |---|---|
-| 1. Confirm licence and request shapes on a bench JACE | [docs/BENCH-RELEASE-TEST.md](docs/BENCH-RELEASE-TEST.md) — **not done** |
+| 0. Transport: oBIX or BACnet | [docs/DECISION-TRANSPORT.md](docs/DECISION-TRANSPORT.md) — **BACnet**; oBIX export is not licensed here |
+| 1. Confirm licence and request shapes on a bench JACE | [docs/BENCH-RELEASE-TEST.md](docs/BENCH-RELEASE-TEST.md) — **moot for oBIX**; kept for a licensed site |
 | 2. Fork the read bridge and add the write path | `bridge/` — **done** |
 | 3. Rules every write obeys | [docs/WRITE-PATH.md](docs/WRITE-PATH.md) |
 | 4. The write API | [docs/API.md](docs/API.md) |

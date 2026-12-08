@@ -1,5 +1,13 @@
 # Protocol and architecture decision
 
+> **SUPERSEDED by [DECISION-TRANSPORT.md](DECISION-TRANSPORT.md).** This
+> station's licence does not carry `obixDriver` with `export=true`, so the
+> architecture below cannot be switched on here. The record is kept as it
+> stands rather than rewritten: the reasoning holds wherever oBIX export *is*
+> licensed, and the caveat it raised itself — "the one thing that can stop
+> this architecture dead and it is invisible until you try" — is exactly what
+> happened.
+
 **Settled 2026-12-07: stock `obixDriver`, no custom Niagara module.**
 
 Two corrections from Tobias got us here, and both were right:
