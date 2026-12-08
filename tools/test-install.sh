@@ -96,6 +96,32 @@ check "exits non-zero" "$rc" "1"
 check "did not create the folder" "$([ -e "$R/config/custom_components/niagara" ] && echo yes || echo no)" "no"
 rm -rf "$R"
 
+echo "6. CONFIG points it at a config dir that is not /config"
+# The Home Assistant OS host shell has no /config at all; the real directory
+# is /mnt/data/supervisor/homeassistant. Same shape, different path.
+R=$(mktemp -d)
+mkdir -p "$R/mnt/data/supervisor/homeassistant/custom_components/niagara"
+printf '{\n  "version": "3.34.0"\n}\n' \
+    > "$R/mnt/data/supervisor/homeassistant/custom_components/niagara/manifest.json"
+cp "$ZIP" "$R/niagara-write.1.zip"
+out=$(CONFIG="$R/mnt/data/supervisor/homeassistant" sh "$SCRIPT" "$R/niagara-write.1.zip" 2>&1); rc=$?
+HApath="$R/mnt/data/supervisor/homeassistant/custom_components/niagara"
+check "exits zero" "$rc" "0"
+check "installed there" "$(version_of "$HApath/manifest.json")" "3.34.0+write.1"
+check "placed control.py there" "$([ -f "$HApath/control.py" ] && echo yes || echo no)" "yes"
+check "backed up there" "$([ -d "$HApath.bak" ] && echo yes || echo no)" "yes"
+check "did not touch any /config" "$([ -e "$R/config" ] && echo yes || echo no)" "no"
+rm -rf "$R"
+
+echo "7. a wrong path says where the config dir probably is"
+R=$(mktemp -d)
+mkdir -p "$R/nowhere"
+cp "$ZIP" "$R/niagara-write.1.zip"
+out=$(CONFIG="$R/nowhere" sh "$SCRIPT" "$R/niagara-write.1.zip" 2>&1); rc=$?
+check "exits non-zero" "$rc" "1"
+check "names the host path" "$(echo "$out" | grep -qc 'supervisor/homeassistant' && echo yes || echo no)" "yes"
+rm -rf "$R"
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

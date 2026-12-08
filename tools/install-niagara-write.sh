@@ -14,14 +14,24 @@
 # It also will not restart Home Assistant. That is your call, and it needs to
 # be a deliberate one.
 #
-# ROOT exists only so the script can be tested against a fake /config. Leave
-# it unset on a real instance.
+# Where the config directory is depends on which shell you got:
+#
+#   Terminal & SSH add-on   /config          (the default; nothing to set)
+#   HA OS host shell        /mnt/data/supervisor/homeassistant
+#
+# On the host shell there is no /config, so point CONFIG at the real path:
+#
+#     CONFIG=/mnt/data/supervisor/homeassistant sh install-niagara-write.sh
+#
+# ROOT exists only so the script can be tested against a fake tree. Leave it
+# unset on a real instance.
 
 set -eu
 
 ROOT="${ROOT:-}"
-ZIP="${1:-$ROOT/config/niagara-write.1.zip}"
-CC="$ROOT/config/custom_components"
+CONFIG="${CONFIG:-$ROOT/config}"
+ZIP="${1:-$CONFIG/niagara-write.1.zip}"
+CC="$CONFIG/custom_components"
 TARGET="$CC/niagara"
 BACKUP="$CC/niagara.bak"
 WANT_BEFORE="3.34.0"
@@ -41,7 +51,10 @@ read_version() {
 # -- Everything is checked before anything is touched ------------------------
 
 [ -f "$ZIP" ] || die "no zip at $ZIP. Upload it to /config/ first."
-[ -d "$CC" ] || die "$CC does not exist. Is this a Home Assistant config dir?"
+[ -d "$CC" ] || die "$CC does not exist.
+If this is the Home Assistant OS host shell rather than the Terminal & SSH
+add-on, the config directory is somewhere else. Try:
+    CONFIG=/mnt/data/supervisor/homeassistant sh $0"
 [ -d "$TARGET" ] || die "$TARGET does not exist. The Niagara integration does
 not look installed here, and this script only updates an existing install."
 [ -f "$TARGET/manifest.json" ] || die "$TARGET has no manifest.json."
