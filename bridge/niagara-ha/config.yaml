@@ -2,7 +2,7 @@ name: "Niagara BMS Bridge"
 description: "Connect Tridium Niagara 4 BMS to Home Assistant via oBIX"
 version: "3.34.0"
 slug: niagara-ha
-url: "https://github.com/rellis-erigon/niagara--ha"
+url: "https://github.com/GenesisControls/niagara-ha"
 init: false
 ingress: true
 ingress_port: 8099

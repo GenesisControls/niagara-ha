@@ -19,7 +19,9 @@ sound for the architecture it assumed — a hold *above* the station's own logic
 
 This fork changes that assumption rather than disputing it: Home Assistant is given a reserved oBIX export
 input **below** the station's logic, so a forgotten hold cannot stop the schedule working. See
-[../docs/DECISION.md](../docs/DECISION.md).
+[../docs/DECISION-TRANSPORT.md](../docs/DECISION-TRANSPORT.md); the oBIX
+reasoning it replaced is in [../docs/DECISION.md](../docs/DECISION.md)
+(superseded).
 
 If the write path proves out on real stations it is worth offering upstream, with the level argument as the
 reason. Keeping the paths aligned is what makes that possible later.

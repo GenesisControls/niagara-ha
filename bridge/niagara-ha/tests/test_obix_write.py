@@ -284,7 +284,8 @@ def test_no_request_ever_carries_a_priority(client):
     the station, by whoever engineered it.
 
     If this test ever fails because a level argument was added to the client,
-    read docs/DECISION.md before changing the test.
+    read docs/DECISION-TRANSPORT.md before changing the test
+    (docs/DECISION.md is the superseded oBIX version).
     """
     session = with_session(client, {"/config/AHU1/Setpoint/": WRITABLE_POINT})
     client.write_point("/config/AHU1/Setpoint/", "real", "21.5")

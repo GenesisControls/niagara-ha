@@ -4,7 +4,10 @@ No HTTP in this module, deliberately. Deciding whether a write is allowed is
 the part that can break a building, so it is kept separable from the part that
 can fail on the network, and it is tested without a station.
 
-The architecture these rules assume is in ../../docs/DECISION.md: Home
+The architecture these rules assume is in ../../docs/DECISION.md
+(SUPERSEDED -- the transport is now BACnet; see
+../../docs/DECISION-TRANSPORT.md, and ../../docs/WRITE-PATH.md section 0,
+because under BACnet the client chooses the priority level): Home
 Assistant is given a *reserved* oBIX export input at a priority level BELOW
 the station's own logic. Two consequences run through everything here:
 

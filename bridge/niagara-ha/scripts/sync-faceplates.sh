@@ -8,7 +8,7 @@ set -eu
 # Default: a clone of the cards repo beside this one, under either name.
 SRC="${1:-}"
 if [ -z "$SRC" ]; then
-  for d in ../HA-rellis-erigon-Cards ../HA-Cards; do
+  for d in ../HA-Cards; do
     [ -f "$d/faceplates/index.json" ] && { SRC="$d/faceplates/index.json"; break; }
   done
 fi

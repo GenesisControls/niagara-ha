@@ -8,9 +8,9 @@
     "aiohttp>=3.8.0"
   ],
   "codeowners": [
-    "@rellis-erigon"
+    "@GenesisControls"
   ],
-  "documentation": "https://github.com/rellis-erigon/Niagara--HA",
-  "issue_tracker": "https://github.com/rellis-erigon/Niagara--HA/issues",
+  "documentation": "https://github.com/GenesisControls/niagara-ha",
+  "issue_tracker": "https://github.com/GenesisControls/niagara-ha/issues",
   "integration_type": "hub"
 }

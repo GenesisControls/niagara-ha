@@ -32,7 +32,7 @@ SURFACED = {
 }
 
 STATISTICS_ISSUE = "statistics_unit_conflict"
-LEARN_MORE = "https://github.com/rellis-erigon/Niagara--HA#diagnostics"
+LEARN_MORE = "https://github.com/GenesisControls/niagara-ha#diagnostics"
 
 
 def _issue_id(finding_id: str) -> str:
