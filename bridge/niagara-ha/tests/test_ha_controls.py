@@ -54,6 +54,9 @@ class FakeCoordinator:
     device_name = "Station1"
     device_name_depth = 1
     stale_after = 300.0
+    # The alarm console is a separate capability and no test here needs it;
+    # off, so a platform that checks it builds the point entities only.
+    alarms_supported = False
 
     def __init__(self, points=(), held=None, outcome="applied"):
         self.points = {p.path: p for p in points}

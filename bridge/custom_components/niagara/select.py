@@ -82,9 +82,11 @@ class NiagaraSelect(NiagaraControlEntity, SelectEntity):
         if raw is None:
             return None
         value = str(raw).strip()
-        # Home Assistant logs an error for a state outside `options`, so a
-        # station reporting a tag its own range omits reads as unknown here
-        # instead of filling the log on every poll.
+        # Home Assistant blanks a state outside `options` by itself, so this
+        # is not what stops a bad state reaching it. It is here so
+        # `current_option` agrees with the state Home Assistant will show:
+        # without it, a card reading the property directly would display a
+        # tag the entity reports as unknown.
         if value not in self._attr_options:
             return None
         return value

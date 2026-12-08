@@ -14,3 +14,6 @@ local/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Built packages. Rebuilt from source; nothing here is the source of truth.
+dist/
