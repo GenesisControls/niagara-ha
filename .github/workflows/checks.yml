@@ -19,9 +19,9 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -31,6 +31,12 @@ jobs:
           pip install pytest
           pip install -r bacnet/requirements.txt
           pip install -r bridge/niagara-ha/requirements.txt
+          # Not in any requirements file, and should not be: aiohttp is the
+          # custom component's dependency, and Home Assistant supplies it at
+          # runtime. tests/hastub.py stubs homeassistant itself but not
+          # aiohttp, which is a real library the coordinator really imports,
+          # so the two tests that load the component need it installed here.
+          pip install aiohttp
 
       # The datalink tests open real UDP sockets, bound to 127.0.0.1 on ports
       # in the 47820-47829 range. They touch no network and cannot reach a
@@ -38,19 +44,21 @@ jobs:
       - name: BACnet tests
         run: python -m pytest bacnet/tests -q
 
-      # Note for anyone reading a failure here: several of these tests depend
-      # on the filesystem encoding, because the add-on opens files without an
-      # explicit one. They pass on Linux, which is where the add-on runs, and
-      # fail on a non-UTF-8 Windows console. CI is the authoritative run.
+      # These used to be described as passing on Linux and failing on a
+      # non-UTF-8 Windows console, as though that were a property of the
+      # tests. It was a real bug: the add-on opened 23 files without an
+      # explicit encoding, so on a cp1252 machine the whole template system
+      # silently vanished. Fixed, and they now pass on both -- so a failure
+      # here is a failure, not an encoding quirk to be explained away.
       - name: Add-on tests
         run: python -m pytest bridge/niagara-ha/tests -q
 
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
