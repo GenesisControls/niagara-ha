@@ -1,0 +1,5 @@
+# Pinned, not ranged. This project reads bacpypes3's source to decide what
+# is implemented -- the BACnet/SC gap in docs/ARCHITECTURE-BACNET.md is
+# recorded against this exact version -- so an unreviewed bump can silently
+# change what the datalink seam is built against.
+bacpypes3==0.1.1
