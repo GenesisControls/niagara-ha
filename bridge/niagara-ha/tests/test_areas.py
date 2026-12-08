@@ -127,10 +127,10 @@ def test_an_area_spanning_unrelated_branches_names_each_device():
 
 
 def test_a_prefix_shared_with_another_area_is_not_used():
-    """The failure this guards: on the real station five separate areas
-    all have their devices under Electrical, and
-    one area has as good a claim to that folder as another. Taking the
-    prefix gave the first of them all twenty-nine boards."""
+    """The failure this guards: on the real station five separate areas all
+    have their devices under Electrical, and one area has as good a claim to
+    that folder as another. Taking the prefix gave the first of them all
+    twenty-nine boards."""
     rules = areas.learn({
         "J/BMS/Electrical/DB-1": "Service Room 1",
         "J/BMS/Electrical/DB-2": "Service Room 1",

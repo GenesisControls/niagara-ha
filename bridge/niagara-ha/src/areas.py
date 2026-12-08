@@ -159,11 +159,10 @@ def learn(
 
     A shared prefix is only a rule if **no other area's devices sit under
     it**. That caveat is the whole difficulty: on the reference station,
-    five separate areas all have
-    their devices under `Electrical`, and one area is as good a claim to
-    that folder as another. Taking the prefix anyway gave the first of them
-    all twenty-nine boards, and another area a prefix covering the
-    entire station.
+    five separate areas all have their devices under `Electrical`, and one
+    area is as good a claim to that folder as another. Taking the prefix
+    anyway gave the first of them all twenty-nine boards, and another area a
+    prefix covering the entire station.
 
     So an area whose prefix is not exclusive gets one exact rule per
     device. Verbose, but it reproduces every assignment exactly, and a

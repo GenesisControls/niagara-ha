@@ -32,29 +32,52 @@ baseline" were **eight real bugs and one bad test**. 878 pass now, 2 skip.
 
 ## Must settle before this goes public
 
-### 1. Git history still carries two local details
+### 1. Git history carried local and site detail — resolved before publication
 
-The working tree is clean. The history is not, and a first push publishes all
-of it.
+The history, not just the tree, is what a first push publishes. Two files were
+already deleted from the tree but still reachable in earlier commits:
 
-- `gradle.properties` — `niagara_home=C:\Niagara\Niagara-4.15.1.16`
-  and the matching JRE path. Not a credential; it discloses the OEM rebrand,
-  exact build and on-disk layout of the maintainer's Niagara install, which is
-  the kind of detail used to pick a Niagara CVE. Untracking it does not remove
-  the blob.
-- `docs/STUB-TEST.md:70` (deleted in a later commit, still reachable) —
-  `C:\Users\<username>\...`, confirming the Windows account name.
+- `gradle.properties` — a `niagara_home` naming an OEM-rebranded Niagara
+  install with its exact build number and on-disk layout, plus the Java 8 JRE
+  patch build on the same machine. Not a credential, but the kind of detail
+  that narrows a Niagara CVE to one installation. Untracking a file does not
+  remove its blob.
+- `docs/STUB-TEST.md` — a Windows user profile path confirming the account
+  name, and an inventory of that Home Assistant instance's unrelated
+  integrations and its add-on slug.
 
-**This is why the repository was created private.** In a private repository
-neither is exposed. Before making it public, choose one:
+Two things that a path removal does **not** reach were found alongside them:
+one commit message repeated the integration inventory, and the real site's
+named areas appeared in `src/areas.py` and the area tests. So the rewrite had
+three parts:
 
-- `git filter-repo --path gradle.properties --path docs/STUB-TEST.md --invert-paths`, or
-- squash to a single initial commit, losing the commit history, or
-- clean the history and push to a **fresh** public repository.
+- `--invert-paths --path gradle.properties --path docs/STUB-TEST.md`,
+- `--replace-text` for the rebranded install path wherever a surviving file
+  quoted it — including, embarrassingly, in this document, which reproduced
+  verbatim the exact string it warns about — and for the named areas, which
+  were replaced consistently so the fixtures and the assertions that compare
+  against them stay in agreement,
+- `--replace-message`, because `--replace-text` rewrites blobs and never
+  touches commit messages.
 
-The third is the only one that avoids GitHub's cache keeping the blobs
-reachable after a force-push. Do not make this repository public without
-doing one of them.
+Point and device **counts** were deliberately kept: they carry the reasoning in
+`areas.py` and are far less identifying than a room's name.
+
+Published by pushing to a **freshly created** repository rather than
+force-pushing. A force-push leaves the old commits fetchable by exact SHA until
+GitHub garbage-collects, which a repository owner cannot trigger; recreating the
+repository also discards the stale Dependabot branches, whose commits descended
+from the old history, and the stored Actions logs.
+
+**How this was verified.** Not by grepping each revision, which re-reads a blob
+once per commit containing it and misses blobs no commit references any more.
+Instead a single pass over every object in the store — 261 blobs, every version
+of every file that has ever existed — across seventeen pattern classes, plus a
+sweep of all 36 commit messages. Worth recording what that found *clean*: not
+one real IP address anywhere in the history, the RFC 5737 discipline having held
+throughout; no credentials (the single `BEGIN PRIVATE KEY` hit is a deliberate
+fake whose test asserts `describe()` redacts it); and only three binaries ever
+committed — the Gradle wrapper and two brand PNGs — with no metadata in them.
 
 ### 2. The add-on shares upstream's slug and version
 
