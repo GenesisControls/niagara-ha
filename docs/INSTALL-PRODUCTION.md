@@ -43,9 +43,30 @@ Eight replace a file you have:
 | `services.py` | The `niagara.release` service |
 | `services.yaml` | Its description in the UI |
 
-## Getting them there
+## With the Terminal & SSH add-on: use the script
 
-Whichever of these you have:
+`tools/install-niagara-write.sh` does the whole thing and **refuses rather
+than guessing** — which is the reason it exists instead of four commands in
+the right order. Upload `dist/niagara-write.1.zip` and the script to
+`/config/`, then:
+
+```
+sh /config/install-niagara-write.sh
+```
+
+It reads the installed version first and stops, touching nothing, if it is
+not `3.34.0`. Then it backs up to `niagara.bak` — once; a second run keeps
+the original backup rather than replacing it with the already-modified copy —
+unpacks, confirms the manifest now reads `3.34.0+write.1`, checks all four new
+files landed, and prints the rollback command. It does not restart Home
+Assistant; that stays a deliberate act.
+
+It is tested against a fake `/config`: `tools/test-install.sh`, 26 checks,
+most of them about the cases where it must *not* act.
+
+## By hand, file by file
+
+If you have no shell, whichever of these you have:
 
 **Samba share** — the easiest. Open
 `\\<your-ha>\config\custom_components\niagara` in Explorer and drag the 12

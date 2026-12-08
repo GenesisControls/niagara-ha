@@ -1,0 +1,101 @@
+#!/bin/sh
+# Exercise install-niagara-write.sh against a fake /config.
+#
+#     sh tools/test-install.sh tools/install-niagara-write.sh dist/niagara-write.1.zip
+#
+# The script runs on somebody's production Home Assistant, so the paths that
+# matter are the ones where it must NOT act: a version it does not recognise,
+# a missing zip, a second run that would otherwise overwrite the only good
+# backup with the already-modified copy. Those are the tests worth having.
+set -u
+
+SCRIPT="$1"
+ZIP="$2"
+PASS=0
+FAIL=0
+
+check() {
+    if [ "$2" = "$3" ]; then
+        PASS=$((PASS + 1))
+        echo "  ok    $1"
+    else
+        FAIL=$((FAIL + 1))
+        echo "  FAIL  $1 (got '$2', wanted '$3')"
+    fi
+}
+
+make_fake() {
+    # $1 = root, $2 = version to pretend is installed
+    rm -rf "$1"
+    mkdir -p "$1/config/custom_components/niagara/translations"
+    printf '{\n  "domain": "niagara",\n  "version": "%s"\n}\n' "$2" \
+        > "$1/config/custom_components/niagara/manifest.json"
+    # A file the zip does not carry, to prove an unrelated file survives.
+    echo "mine" > "$1/config/custom_components/niagara/local_note.txt"
+    echo "old sensor" > "$1/config/custom_components/niagara/sensor.py"
+    cp "$ZIP" "$1/config/niagara-write.1.zip"
+}
+
+version_of() {
+    sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -n 1
+}
+
+echo "1. a wrong installed version is refused"
+R=$(mktemp -d)
+make_fake "$R" "3.40.1"
+out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
+check "exits non-zero" "$rc" "1"
+check "says REFUSED" "$(echo "$out" | grep -c REFUSED)" "1"
+check "names the version found" "$(echo "$out" | grep -q "3.40.1" && echo yes || echo no)" "yes"
+check "made no backup" "$([ -e "$R/config/custom_components/niagara.bak" ] && echo yes || echo no)" "no"
+check "left the manifest alone" "$(version_of "$R/config/custom_components/niagara/manifest.json")" "3.40.1"
+check "did not add control.py" "$([ -f "$R/config/custom_components/niagara/control.py" ] && echo yes || echo no)" "no"
+rm -rf "$R"
+
+echo "2. the expected version installs"
+R=$(mktemp -d)
+make_fake "$R" "3.34.0"
+out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
+check "exits zero" "$rc" "0"
+check "manifest is now write.1" "$(version_of "$R/config/custom_components/niagara/manifest.json")" "3.34.0+write.1"
+check "backup exists" "$([ -d "$R/config/custom_components/niagara.bak" ] && echo yes || echo no)" "yes"
+check "backup holds the old version" "$(version_of "$R/config/custom_components/niagara.bak/manifest.json")" "3.34.0"
+for f in control.py number.py switch.py select.py; do
+    check "placed $f" "$([ -f "$R/config/custom_components/niagara/$f" ] && echo yes || echo no)" "yes"
+done
+check "replaced sensor.py" "$([ "$(cat "$R/config/custom_components/niagara/sensor.py")" = "old sensor" ] && echo stale || echo new)" "new"
+check "left an unrelated file alone" "$(cat "$R/config/custom_components/niagara/local_note.txt")" "mine"
+check "did not scatter files beside the folder" "$([ -f "$R/config/custom_components/manifest.json" ] && echo yes || echo no)" "no"
+check "tells you to restart" "$(echo "$out" | grep -ci 'restart Home Assistant')" "1"
+
+echo "3. a second run keeps the original backup"
+echo "tampered" > "$R/config/custom_components/niagara.bak/manifest.json"
+cp "$ZIP" "$R/config/niagara-write.1.zip"
+out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
+check "exits zero on re-run" "$rc" "0"
+check "says it is re-installing" "$(echo "$out" | grep -ci 're-installing')" "1"
+check "kept the existing backup" "$(cat "$R/config/custom_components/niagara.bak/manifest.json")" "tampered"
+rm -rf "$R"
+
+echo "4. a missing zip is refused before anything is touched"
+R=$(mktemp -d)
+make_fake "$R" "3.34.0"
+rm "$R/config/niagara-write.1.zip"
+out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
+check "exits non-zero" "$rc" "1"
+check "says REFUSED" "$(echo "$out" | grep -c REFUSED)" "1"
+check "made no backup" "$([ -e "$R/config/custom_components/niagara.bak" ] && echo yes || echo no)" "no"
+rm -rf "$R"
+
+echo "5. a config dir with no niagara folder is refused"
+R=$(mktemp -d)
+mkdir -p "$R/config/custom_components"
+cp "$ZIP" "$R/config/niagara-write.1.zip"
+out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
+check "exits non-zero" "$rc" "1"
+check "did not create the folder" "$([ -e "$R/config/custom_components/niagara" ] && echo yes || echo no)" "no"
+rm -rf "$R"
+
+echo
+echo "$PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]
