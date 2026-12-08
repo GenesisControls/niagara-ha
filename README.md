@@ -32,7 +32,7 @@ That is the whole reason this needs no station module and no second protocol.
 | 3. Rules every write obeys | [docs/WRITE-PATH.md](docs/WRITE-PATH.md) |
 | 4. The write API | [docs/API.md](docs/API.md) |
 | 5. Write-capable Home Assistant entities | [docs/ENTITIES.md](docs/ENTITIES.md) — **done** |
-| 6. Check the entity contract against a real Home Assistant | [docs/INSTALL-PRODUCTION.md](docs/INSTALL-PRODUCTION.md) — package built, awaiting the log |
+| 6. Check the entity contract against a real Home Assistant | [docs/INSTALL-PRODUCTION.md](docs/INSTALL-PRODUCTION.md) — 12-file delta, awaiting the log |
 
 793 tests pass. Nine fail, and did before this fork touched anything — they
 are Windows-specific and recorded as the baseline in

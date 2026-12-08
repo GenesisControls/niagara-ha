@@ -1,22 +1,101 @@
 # Putting the forked integration on the production instance
 
+No archive needed. You already have this integration installed, so only
+**12 files** change — all of them text, none binary, and nothing is deleted.
+Everything else in `/config/custom_components/niagara/` stays exactly as it is.
+
 The point of this is **one question only**: does real Home Assistant accept
 the new code? Nothing here enables writing, and nothing here goes near the
 station.
 
-Package: `dist/niagara-integration-write.1.zip` — the `custom_components/niagara`
-folder, 28 files, nothing else.
+## Check this first — it is a gate, not a formality
+
+Open `/config/custom_components/niagara/manifest.json` and read the version.
+
+- **It says `3.34.0`** → the 12 files below are exactly right. Carry on.
+- **It says anything else** → stop and tell me what it says. These files are
+  a delta against upstream 3.34.0. If your copy is newer, overwriting the
+  eight modified files would *downgrade* them and throw away upstream fixes
+  you currently have. I would need to rebase onto your version first.
+
+## The 12 files
+
+Four are new — nothing in your folder has these names, so there is nothing to
+overwrite:
+
+| New file | What it is |
+|---|---|
+| `control.py` | Shared base for an entity that writes |
+| `number.py` | A writable numeric or integer point |
+| `switch.py` | A writable boolean point |
+| `select.py` | A writable enum point |
+
+Eight replace a file you have:
+
+| Replaced file | Why |
+|---|---|
+| `manifest.json` | Version becomes `3.34.0+write.1`, so the log says which code is running |
+| `__init__.py` | Forwards the three new platforms |
+| `coordinator.py` | Reads `allow_write`, the point's range, and what is held; the write and release calls |
+| `climate.py` | Setters write instead of raising; setpoint bounds come from the point |
+| `fan.py` | Setters write instead of raising; 0% means stop |
+| `binary_sensor.py` | The *Held* sensors |
+| `services.py` | The `niagara.release` service |
+| `services.yaml` | Its description in the UI |
+
+## Getting them there
+
+Whichever of these you have:
+
+**Samba share** — the easiest. Open
+`\\<your-ha>\config\custom_components\niagara` in Explorer and drag the 12
+files in, replacing when asked.
+
+**File editor add-on** — for each of the four new files use the folder icon →
+*New File*, type the name, paste, save. For the eight replacements open the
+file, select all, paste over, save. Tedious but it works; `coordinator.py` and
+`services.py` are the long ones.
+
+**Terminal / SSH add-on** — `cd /config/custom_components/niagara` and
+`cat > number.py` then paste and Ctrl-D, per file. Watch for the editor
+mangling indentation if you go through a terminal that reflows.
+
+**Studio Code Server** — drag the files into the folder in the explorer pane.
+
+## Before you replace anything
+
+Back up the folder. On a production instance this is the whole rollback plan,
+and it is one line in the Terminal add-on:
+
+```powershell
+cp -r /config/custom_components/niagara /config/custom_components/niagara.bak
+```
+
+No terminal? Copy the folder over Samba to somewhere off the instance, or at
+minimum keep copies of the eight files you are about to replace. The four new
+files can simply be deleted again.
+
+**If you installed through HACS**, HACS owns that folder: it will show the
+integration as modified, and a later HACS update will overwrite these files
+without asking. Fine for a test, but it means this install is not durable —
+don't leave it in place and forget it. The clean fix is to point HACS at a
+fork of the repository instead, which is worth doing if this verifies.
+
+## Then
+
+**Restart Home Assistant** — Settings → System → top right → Restart. A
+config-entry reload is not enough: changed Python files are only re-imported
+on a restart.
 
 ## Why this is safe on a live station
 
-Writing needs two things to be true, and on your instance today the second is
-false:
+Writing needs two things to be true, and on your instance the second is false:
 
 1. the station has an oBIX **export descriptor** for the point, and
 2. the **add-on** says `allow_write` for it.
 
-The add-on on your instance is the unmodified read-only one. It has never
-heard of `allow_write`, so every point arrives with it absent, which the
+Your add-on is the unmodified read-only one. It has never heard of
+`allow_write`, so every point arrives with the key absent, which the
 integration reads as `False`. With that:
 
 - no `number`, `switch` or `select` entity is created at all;
@@ -25,44 +104,19 @@ integration reads as `False`. With that:
   before it opens a connection, so you will not get a 404 every thirty
   seconds;
 - the `climate` and `fan` setters still refuse, as they did before. The only
-  change you could notice is the wording: instead of "the bridge is
-  read-only" they now name the point and say which flag to turn on.
+  thing you could notice is the wording: instead of "the bridge is read-only"
+  they now name the point and say which flag to turn on.
 
 That is not a claim, it is a test file:
 `bridge/niagara-ha/tests/test_inert_on_read_only.py`, 13 tests, which feed the
-coordinator the exact payload your current add-on produces and assert each of
-the points above. If any of them ever fails, this install stops being safe and
-the suite says so.
+coordinator the exact payload your current add-on produces and assert each
+point above. If any of them ever fails, this install stops being safe and the
+suite says so.
 
 **Do not update the add-on in the same sitting.** The integration is the part
 that needs a real Home Assistant to verify. The add-on is the part that talks
 to the building, and it belongs on the bench JACE first
 ([BENCH-RELEASE-TEST.md](BENCH-RELEASE-TEST.md)).
-
-## Before you copy anything
-
-Back up the folder you are about to replace. On a production instance this is
-the whole rollback plan:
-
-```powershell
-Copy-Item -Recurse /config/custom_components/niagara /config/custom_components/niagara.bak.2026-12-07
-```
-
-**If you installed the integration through HACS**, know that HACS owns that
-folder. It will show the integration as modified, and a later HACS update will
-overwrite these files without asking. That is fine for a test — but it means
-this install is not durable, so do not leave it in place and forget about it.
-
-## Install
-
-1. Unzip `niagara-integration-write.1.zip` so that `niagara/` lands at
-   `/config/custom_components/niagara/` — replacing the folder's contents.
-2. Check `/config/custom_components/niagara/manifest.json` says
-   `"version": "3.34.0+write.1"`. That string is how you tell in the log
-   which code is running.
-3. **Restart Home Assistant** — Settings → System → top right → Restart.
-   A config-entry reload is not enough: changed Python files are only
-   re-imported on a restart.
 
 ## What to send me back
 
@@ -76,18 +130,22 @@ warnings especially. Clean looks like:
 Loaded 1234 enabled points from add-on (5678 total, 42 device folders)
 ```
 
-Anything containing `Traceback`, `Error setting up entry`,
-`Error while setting up niagara platform`, `Platform niagara does not
-generate unique IDs`, or `Unknown device class` is what I am looking for.
+What I am looking for is anything containing `Traceback`, `Error setting up
+entry`, `Error while setting up niagara platform`, `Platform niagara does not
+generate unique IDs`, or `Unknown device class`.
+
+A missing-file mistake shows up as `ModuleNotFoundError: No module named
+'custom_components.niagara.control'` — that means `control.py` did not land,
+and the other three new files are worth re-checking too.
 
 **2. The entity count, before and after.** Settings → Devices & Services →
 Niagara BMS → the *N entities* link. If that number moved, I want to know by
-how much — it should not have.
+how much. It should not have.
 
 **3. That the new service is registered.** Developer Tools → Actions, search
-`niagara`. `Niagara BMS: Release a held point` should be in the list, with
-three fields. You can safely run it with nothing filled in; with nothing held
-it answers:
+`niagara`. *Niagara BMS: Release a held point* should be there, with three
+fields. You can safely run it with nothing filled in; with nothing held it
+answers:
 
 ```yaml
 released: 0
@@ -96,22 +154,21 @@ reason: Nothing to release. Name a path or an entity, or pass all: true ...
 ```
 
 **4. Your Home Assistant version.** Settings → About. I checked the entity
-contracts against 2025.4.4 and 2026.2.3; if yours is outside that, I want to
+contracts against 2025.4.4 and 2026.2.3; if yours is outside that I want to
 re-check against yours specifically.
 
 ## Rolling back
 
-```powershell
-Remove-Item -Recurse /config/custom_components/niagara
-```
+Delete the four new files, restore the eight from your backup, restart. Or if
+you copied the whole folder:
 
 ```powershell
-Rename-Item /config/custom_components/niagara.bak.2026-12-07 niagara
+rm -rf /config/custom_components/niagara && mv /config/custom_components/niagara.bak /config/custom_components/niagara
 ```
 
-Then restart Home Assistant. Nothing else in `/config` was touched — no entity
-registry entries are removed by this fork, no config entry is migrated, and
-the add-on was never modified.
+Nothing else in `/config` was touched — no entity registry entries are
+removed by this fork, no config entry is migrated, and the add-on was never
+modified.
 
 ## What this still does not prove
 
