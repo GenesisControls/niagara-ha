@@ -1,0 +1,66 @@
+# CodeQL static analysis.
+#
+# Note on where this will and will not run: GitHub code scanning is free for
+# PUBLIC repositories, and for private ones only with GitHub Advanced
+# Security, which personal accounts do not have. On a private personal
+# repository the analyze step fails at upload with "Advanced Security must be
+# enabled for this repository to use code scanning".
+#
+# The workflow is committed anyway, because it is the thing that has to exist
+# the moment the repository is made public, and because a workflow added later
+# is a workflow nobody remembers to add. Until then, `bandit` run locally
+# covers the same ground for the Python side.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly, so a newly published CodeQL rule is applied to code that has not
+    # changed. Most findings arrive this way rather than from a commit.
+    - cron: "41 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # java-kotlin covers the Niagara module under GenesisHaBridge/.
+        # It needs the proprietary Tridium jars to compile, which are not in
+        # this repository and cannot be, so autobuild will fail. It is listed
+        # as build-mode none so CodeQL analyses the source without building.
+        include:
+          - language: python
+            build-mode: none
+          - language: actions
+            build-mode: none
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialise CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          # security-extended adds rules that are accurate but noisier than
+          # the default set. Worth it here: this software commands building
+          # equipment, so a false positive costs less than a missed one.
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"

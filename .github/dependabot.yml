@@ -1,0 +1,40 @@
+# Dependabot alerts and version updates.
+#
+# Alerts work on a private repository. Code scanning and secret scanning do
+# not, on a personal account -- those need the repository to be public or an
+# organization with GitHub Advanced Security. See .github/workflows/codeql.yml.
+version: 2
+updates:
+  # The Home Assistant add-on (Flask, PyYAML, requests, paho-mqtt).
+  - package-ecosystem: pip
+    directory: /bridge/niagara-ha
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+
+  # The BACnet side. bacpypes3 is pinned rather than ranged on purpose: this
+  # project reads its source to decide what is implemented, so an unreviewed
+  # minor bump can silently change what the datalink seam is built against.
+  - package-ecosystem: pip
+    directory: /bacnet
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "deps"

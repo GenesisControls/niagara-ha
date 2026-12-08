@@ -1,0 +1,73 @@
+# Tests, and the security checks that actually work on a private repository.
+#
+# CodeQL and GitHub secret scanning need the repository to be public, or an
+# organization with Advanced Security (see codeql.yml). `bandit` and
+# `pip-audit` need neither, so the security job below is the one that reports
+# something useful while this repository is private.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest
+          pip install -r bacnet/requirements.txt
+          pip install -r bridge/niagara-ha/requirements.txt
+
+      # The datalink tests open real UDP sockets, bound to 127.0.0.1 on ports
+      # in the 47820-47829 range. They touch no network and cannot reach a
+      # real BACnet device.
+      - name: BACnet tests
+        run: python -m pytest bacnet/tests -q
+
+      # Note for anyone reading a failure here: several of these tests depend
+      # on the filesystem encoding, because the add-on opens files without an
+      # explicit one. They pass on Linux, which is where the add-on runs, and
+      # fail on a non-UTF-8 Windows console. CI is the authoritative run.
+      - name: Add-on tests
+        run: python -m pytest bridge/niagara-ha/tests -q
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install scanners
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit pip-audit
+
+      # Static security lint. Fails the job on a medium or higher finding.
+      - name: Bandit
+        run: |
+          bandit -r bacnet/src bridge/niagara-ha/src bridge/custom_components tools \
+                 --severity-level medium --confidence-level medium
+
+      # Known CVEs in the declared dependencies. Audits the requirement files
+      # rather than the environment, so it reports what would be installed.
+      - name: pip-audit
+        run: |
+          pip-audit -r bacnet/requirements.txt --strict
+          pip-audit -r bridge/niagara-ha/requirements.txt --strict
