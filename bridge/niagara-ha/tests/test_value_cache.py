@@ -46,7 +46,7 @@ def main_module(tmp_path, monkeypatch):
 
 def test_flat_cache_is_migrated(main_module, tmp_path):
     """Old {path: value} entries become timestamped, marked not-yet-polled."""
-    (tmp_path / "values.json").write_text(json.dumps({"/a/": "21.5", "/b/": "true"}))
+    (tmp_path / "values.json").write_text(json.dumps({"/a/": "21.5", "/b/": "true"}), encoding="utf-8")
 
     cache, seq = main_module._load_values_cache()
 
@@ -59,7 +59,7 @@ def test_flat_cache_is_migrated(main_module, tmp_path):
 
 def test_rich_entries_pass_through(main_module, tmp_path):
     entry = {"value": "12.0", "status": "ok", "ts": 1750000000.0}
-    (tmp_path / "values.json").write_text(json.dumps({"/a/": entry}))
+    (tmp_path / "values.json").write_text(json.dumps({"/a/": entry}), encoding="utf-8")
 
     assert main_module._load_values_cache()[0]["/a/"] == entry
 
@@ -68,7 +68,7 @@ def test_mixed_cache_is_normalised(main_module, tmp_path):
     (tmp_path / "values.json").write_text(json.dumps({
         "/rich/": {"value": "1", "status": "ok", "ts": 100.0},
         "/flat/": "2",
-    }))
+    }), encoding="utf-8")
 
     cache, _ = main_module._load_values_cache()
 
@@ -78,7 +78,7 @@ def test_mixed_cache_is_normalised(main_module, tmp_path):
 
 @pytest.mark.parametrize("payload", ["not a dict", "[]", "{broken", ""])
 def test_unreadable_cache_yields_empty(main_module, tmp_path, payload):
-    (tmp_path / "values.json").write_text(payload)
+    (tmp_path / "values.json").write_text(payload, encoding="utf-8")
     assert main_module._load_values_cache() == ({}, 0)
 
 
@@ -126,7 +126,7 @@ def test_the_sequence_survives_a_restart(main_module, tmp_path):
 def test_a_cache_written_before_sequences_reads_as_zero(main_module, tmp_path):
     (tmp_path / "values.json").write_text(json.dumps({
         "/a/": {"value": "1", "status": "ok", "ts": 1.0},
-    }))
+    }), encoding="utf-8")
     values, seq = main_module._load_values_cache()
     assert seq == 0 and values["/a/"]["value"] == "1"
 
@@ -159,7 +159,7 @@ def test_fast_dump_round_trips(tmp_path, monkeypatch):
          "type": "boolean", "unit": "", "enabled": False, "writable": True},
     ]
     path = tmp_path / "points.yaml"
-    path.write_text(pm.fast_dump_points(entries))
+    path.write_text(pm.fast_dump_points(entries), encoding="utf-8")
 
     back = pm._fast_load_points_yaml(path)
     assert set(back) == {e["path"] for e in entries}
@@ -175,7 +175,7 @@ def test_awkward_values_survive(tmp_path):
     entries = [{"path": "/p/", "name": "Reading: live", "group": "G",
                 "type": "string", "unit": "", "enabled": False}]
     path = tmp_path / "points.yaml"
-    path.write_text(pm.fast_dump_points(entries))
+    path.write_text(pm.fast_dump_points(entries), encoding="utf-8")
     assert pm._fast_load_points_yaml(path)["/p/"]["name"] == "Reading: live"
 
 
@@ -204,7 +204,7 @@ def test_boolean_fields_round_trip_as_booleans(tmp_path):
          "unit": "", "enabled": True, "writable": True},
     ]
     path = tmp_path / "points.yaml"
-    path.write_text(pm.fast_dump_points(entries))
+    path.write_text(pm.fast_dump_points(entries), encoding="utf-8")
     back = pm._fast_load_points_yaml(path)
 
     assert back["/a/"]["writable"] is False
@@ -220,5 +220,5 @@ def test_precision_round_trips_as_an_int(tmp_path):
     path.write_text(pm.fast_dump_points([
         {"path": "/a/", "name": "A", "group": "G", "type": "numeric",
          "unit": "°C", "precision": 1, "enabled": True},
-    ]))
+    ]), encoding="utf-8")
     assert pm._fast_load_points_yaml(path)["/a/"]["precision"] == 1

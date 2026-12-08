@@ -1,7 +1,20 @@
 # Confirming the write path on a real JACE
 
-The architecture is decided from the shipped oBIX driver documentation — see
-[DECISION.md](DECISION.md). This is not an investigation. It is the short
+> **Superseded.** This describes the **oBIX** path. oBIX export is not
+> licensed on the target station, so the transport is now BACnet — see
+> [DECISION-TRANSPORT.md](DECISION-TRANSPORT.md) and
+> [ARCHITECTURE-BACNET.md](ARCHITECTURE-BACNET.md). Retained because it is
+> correct for a site where the `obixDriver` `export=true` feature *is*
+> licensed.
+
+> One instruction in here is now **actively wrong**: §"The export
+> descriptor, with a priority level" says Home Assistant "**cannot ask for
+> a level** — that is the safety property the whole design rests on … Do not
+> add one." That held for oBIX. BACnet carries the priority in every write,
+> so the client must name a level. See [WRITE-PATH.md](WRITE-PATH.md) §0.
+
+The architecture here was decided from the shipped oBIX driver documentation — see
+[DECISION.md](DECISION.md) (superseded). This is not an investigation. It is the short
 session that pins down **the licence and the request shapes**, so the client
 is written against what the station says rather than against a guess.
 

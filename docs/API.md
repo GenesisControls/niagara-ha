@@ -1,5 +1,21 @@
 # The write API
 
+> **Superseded.** This describes the **oBIX** path. oBIX export is not
+> licensed on the target station, so the transport is now BACnet — see
+> [DECISION-TRANSPORT.md](DECISION-TRANSPORT.md) and
+> [ARCHITECTURE-BACNET.md](ARCHITECTURE-BACNET.md). Retained because it is
+> correct for a site where the `obixDriver` `export=true` feature *is*
+> licensed.
+
+> Not all of it is moot. The **HTTP surface** and the `outcome` taxonomy
+> (applied / overruled / refused / failed) are transport-independent and
+> carry over to BACnet unchanged — that taxonomy is the abstraction boundary
+> that made the Home Assistant side transport-agnostic. What does **not**
+> carry over: the `override`-with-`duration` default, because BACnet has no
+> timed override, and the claim that `write_level` is "recorded here, not
+> chosen here", because there is no export descriptor to choose it — under
+> BACnet the client does. See [WRITE-PATH.md](WRITE-PATH.md) §0.
+
 Added by this fork to the add-on's existing read-only API. Nothing here
 touches the station directly: the poll loop owns the oBIX connection, so a
 request crosses `write_queue` on disk and the loop answers it. One writer per

@@ -329,7 +329,7 @@ def test_non_numeric_options_do_not_survive_a_load(types_file):
         "      doors: 6\n"
         "      label: six\n"
         "      shown: true\n"
-    )
+    , encoding="utf-8")
     options = dt.load_device_types()["Site/DB1"]["faceplate_options"]
     assert options == {"doors": 6}
 
@@ -347,7 +347,7 @@ def test_faceplate_round_trips(types_file):
 
 def test_faceplate_defaults_to_empty(types_file):
     types_file.write_text(
-        "devices:\n  Site/DB1:\n    template: pump\n")
+        "devices:\n  Site/DB1:\n    template: pump\n", encoding="utf-8")
     assert dt.load_device_types()["Site/DB1"]["faceplate"] == ""
 
 
@@ -356,13 +356,13 @@ def test_missing_file_is_empty(types_file):
 
 
 def test_entry_without_template_is_dropped(types_file):
-    types_file.write_text("devices:\n  Site/DB1:\n    bindings: {}\n")
+    types_file.write_text("devices:\n  Site/DB1:\n    bindings: {}\n", encoding="utf-8")
     assert dt.load_device_types() == {}
 
 
 def test_unknown_state_falls_back_to_draft(types_file):
     types_file.write_text(
-        "devices:\n  Site/DB1:\n    template: pump\n    state: banana\n")
+        "devices:\n  Site/DB1:\n    template: pump\n    state: banana\n", encoding="utf-8")
     assert dt.load_device_types()["Site/DB1"]["state"] == dt.STATE_DRAFT
 
 
@@ -928,7 +928,7 @@ def test_display_round_trips(types_file):
 
 
 def test_display_defaults_to_both(types_file):
-    types_file.write_text("devices:\n  Site/DB1:\n    template: pump\n")
+    types_file.write_text("devices:\n  Site/DB1:\n    template: pump\n", encoding="utf-8")
     assert dt.load_device_types()["Site/DB1"]["display"] == "both"
 
 

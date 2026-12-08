@@ -35,7 +35,7 @@ def _empty() -> dict:
 def load() -> dict:
     """The stored selection, or an empty one."""
     try:
-        with open(HISTORIES_FILE) as handle:
+        with open(HISTORIES_FILE, encoding="utf-8") as handle:
             raw = yaml.safe_load(handle) or {}
     except FileNotFoundError:
         return _empty()
@@ -63,7 +63,7 @@ def save(state: dict) -> None:
         "histories": state.get("histories") or {},
     }
     tmp = HISTORIES_FILE.with_suffix(".tmp")
-    with open(tmp, "w") as handle:
+    with open(tmp, "w", encoding="utf-8") as handle:
         yaml.safe_dump(payload, handle, sort_keys=True, default_flow_style=False)
     tmp.replace(HISTORIES_FILE)
 

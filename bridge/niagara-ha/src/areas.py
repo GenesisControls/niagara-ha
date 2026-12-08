@@ -89,7 +89,7 @@ def save(rules: Iterable[AreaRule]) -> None:
     payload = {"_comment": FILE_COMMENT,
                "rules": [r.to_dict() for r in rules]}
     tmp = AREAS_FILE.with_suffix(".tmp")
-    with open(tmp, "w") as handle:
+    with open(tmp, "w", encoding="utf-8") as handle:
         yaml.safe_dump(payload, handle, sort_keys=False, default_flow_style=False)
     tmp.replace(AREAS_FILE)
 

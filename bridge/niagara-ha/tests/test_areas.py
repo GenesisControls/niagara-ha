@@ -250,12 +250,12 @@ def test_a_missing_file_is_no_rules(store):
 def test_a_damaged_file_falls_back_to_no_rules(store):
     """Which is the behaviour every station had before rules existed —
     better than taking area mapping down to nothing it can explain."""
-    store.write_text("rules: [this is not\n")
+    store.write_text("rules: [this is not\n", encoding="utf-8")
     assert areas.load() == []
 
 
 def test_a_rule_missing_its_area_is_dropped(store):
-    store.write_text("rules:\n- match: 'a/b'\n- match: 'c/d'\n  area: Good\n")
+    store.write_text("rules:\n- match: 'a/b'\n- match: 'c/d'\n  area: Good\n", encoding="utf-8")
     loaded = areas.load()
     assert [r.area for r in loaded] == ["Good"]
 

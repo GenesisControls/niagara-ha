@@ -141,7 +141,7 @@ def _load_dir(path: Path, builtin: bool = False) -> dict[str, Template]:
         return templates
     for file in sorted(path.glob("*.yaml")):
         try:
-            with open(file) as handle:
+            with open(file, encoding="utf-8") as handle:
                 data = yaml.safe_load(handle)
         except (OSError, yaml.YAMLError) as err:
             logger.warning("Skipping template %s: %s", file.name, err)
@@ -380,7 +380,7 @@ VALID_STATES = (STATE_DRAFT, STATE_PUBLISHED)
 def load_device_types() -> dict[str, dict]:
     """Return {group: {"template", "bindings", "state"}}."""
     try:
-        with open(DEVICE_TYPES_FILE) as handle:
+        with open(DEVICE_TYPES_FILE, encoding="utf-8") as handle:
             data = yaml.safe_load(handle)
     except FileNotFoundError:
         return {}
@@ -447,7 +447,7 @@ def save_device_types(devices: dict[str, dict]) -> None:
         },
     }
     tmp = DEVICE_TYPES_FILE.with_suffix(".tmp")
-    with open(tmp, "w") as handle:
+    with open(tmp, "w", encoding="utf-8") as handle:
         yaml.safe_dump(payload, handle, default_flow_style=False, sort_keys=False,
                        allow_unicode=True, width=10000)
     tmp.replace(DEVICE_TYPES_FILE)
@@ -559,7 +559,7 @@ def save_user_template(data: Any) -> dict:
     USER_TEMPLATE_DIR.mkdir(parents=True, exist_ok=True)
     path = USER_TEMPLATE_DIR / f"{payload['id']}.yaml"
     tmp = path.with_suffix(".tmp")
-    with open(tmp, "w") as handle:
+    with open(tmp, "w", encoding="utf-8") as handle:
         yaml.safe_dump(payload, handle, default_flow_style=False,
                        sort_keys=False, allow_unicode=True, width=10000)
     tmp.replace(path)

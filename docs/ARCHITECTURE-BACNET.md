@@ -11,7 +11,7 @@ document that reads as though it were would be worse than no document.
 
 | | status |
 |---|---|
-| Datalink seam, BACnet/IP, three modes | **built, 39 tests** |
+| Datalink seam, BACnet/IP, three modes | **built, 77 tests** |
 | Device identity | **built** |
 | BACnet/SC | configurable, deliberately not buildable — blocked on the library |
 | Client half (discover, read, write, COV) | not started |
@@ -52,9 +52,21 @@ would have had to be torn out again to make room, because SC goes underneath.
 `address`, `ipAddress`, `ipSubnetMask` and `bacnetIPMode` from a single
 host/prefix string.
 
-A JSON `"address"` key therefore sets nothing reachable, `add_object` finds no
-`address` attribute, and the application comes up with `link_layers == {}`.
-No exception, no traffic, nothing to grep for.
+The symptom is an application with `link_layers == {}`: no exception, no
+traffic, nothing to grep for. The cause is the **first** line of the dispatch,
+`app.py:615`:
+
+```python
+if obj.protocolLevel != ProtocolLevel.bacnetApplication:
+    pass
+```
+
+A JSON-built object has `protocolLevel` unset, so it takes that silent `pass`
+and no link layer is ever considered. It never reaches the address at all --
+worth being precise about, because an earlier version of this document said
+the dispatch failed on a missing `address` attribute, and that was wrong. The
+conclusion held and the mechanism did not, which matters when the paragraph is
+the whole justification for the module's design.
 
 Each datalink here builds a real `NetworkPortObject` with the address passed
 **positionally**, exactly as `Application.from_args` does, and

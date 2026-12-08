@@ -61,7 +61,7 @@ def load_options() -> dict:
     if not OPTIONS_PATH.exists():
         logger.error("No options.json found at %s", OPTIONS_PATH)
         sys.exit(1)
-    with open(OPTIONS_PATH) as f:
+    with open(OPTIONS_PATH, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -171,7 +171,7 @@ def main() -> None:
         # reconnect takes, so there is only one discovery routine.
         if take_rescan_request():
             logger.info("Rescan requested — rediscovering points")
-            obix.connected = False
+            obix.disconnect()
 
         if not obix.connected:
             logger.info("Connecting to Niagara oBIX...")
@@ -353,7 +353,7 @@ def _write_json(path: Path, payload: dict) -> None:
     try:
         POINTS_DIR.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
-        with open(tmp, "w") as f:
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f)
         tmp.replace(path)
     except OSError as e:
@@ -506,7 +506,7 @@ def _load_values_cache() -> tuple[dict[str, dict], int]:
     try:
         if not VALUES_FILE.exists():
             return {}, 0
-        with open(VALUES_FILE) as f:
+        with open(VALUES_FILE, encoding="utf-8") as f:
             raw = json.load(f)
     except (json.JSONDecodeError, OSError) as e:
         logger.debug("Failed to read values cache: %s", e)

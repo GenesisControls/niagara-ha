@@ -209,7 +209,7 @@ def _read_values_file() -> tuple[dict[str, dict], int]:
         return {}, 0
     if mtime != _values_cache["mtime"]:
         try:
-            with open(VALUES_FILE) as f:
+            with open(VALUES_FILE, encoding="utf-8") as f:
                 raw = json.load(f)
         except (json.JSONDecodeError, OSError):
             raw = {}
@@ -1685,7 +1685,7 @@ def remove_template(template_id):
 
 def _addon_options() -> dict:
     try:
-        with open("/data/options.json") as handle:
+        with open("/data/options.json", encoding="utf-8") as handle:
             return json.load(handle)
     except (OSError, json.JSONDecodeError):
         return {}
@@ -1916,7 +1916,7 @@ def acknowledge_finding():
 def _read_cache_file(path: Path) -> dict:
     """A cache file the poll loop writes, or {} if it has not written one."""
     try:
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             payload = json.load(handle)
     except (json.JSONDecodeError, OSError):
         return {}

@@ -46,7 +46,7 @@ def worst(severities: list[str]) -> str:
 
 def load_observations() -> dict[str, dict]:
     try:
-        with open(OBSERVATIONS_FILE) as handle:
+        with open(OBSERVATIONS_FILE, encoding="utf-8") as handle:
             data = json.load(handle)
     except FileNotFoundError:
         return {}
@@ -60,7 +60,7 @@ def save_observations(observations: dict[str, dict]) -> None:
     try:
         OBSERVATIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = OBSERVATIONS_FILE.with_suffix(".tmp")
-        with open(tmp, "w") as handle:
+        with open(tmp, "w", encoding="utf-8") as handle:
             json.dump(observations, handle)
         tmp.replace(OBSERVATIONS_FILE)
     except OSError as err:

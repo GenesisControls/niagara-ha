@@ -1,5 +1,12 @@
 # Putting the forked integration on the production instance
 
+> **Superseded.** This describes the **oBIX** path. oBIX export is not
+> licensed on the target station, so the transport is now BACnet — see
+> [DECISION-TRANSPORT.md](DECISION-TRANSPORT.md) and
+> [ARCHITECTURE-BACNET.md](ARCHITECTURE-BACNET.md). Retained because it is
+> correct for a site where the `obixDriver` `export=true` feature *is*
+> licensed.
+
 > **For an instance that has never run the Niagara integration**, this
 > route refuses: it upgrades an installed copy in place and the version gate
 > below finds nothing to upgrade. Run the installer with `FRESH=1` instead,

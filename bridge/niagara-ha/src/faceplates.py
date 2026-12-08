@@ -25,7 +25,7 @@ CATALOGUE_FILE = Path(__file__).resolve().parent.parent / "faceplates.json"
 def load_faceplates() -> list[dict]:
     """Every faceplate the bundled cards can render."""
     try:
-        with open(CATALOGUE_FILE) as handle:
+        with open(CATALOGUE_FILE, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, json.JSONDecodeError) as err:
         logger.warning("Could not read %s: %s", CATALOGUE_FILE, err)

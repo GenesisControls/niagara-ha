@@ -50,7 +50,7 @@ def write(client, seq, **values):
             for name, spec in values.items()
         },
     }
-    (client.tmp / "values.json").write_text(json.dumps(payload))
+    (client.tmp / "values.json").write_text(json.dumps(payload), encoding="utf-8")
     # The cache keys on mtime, which has coarse resolution on some
     # filesystems; nudge it so a same-second rewrite is still seen.
     web._values_cache["mtime"] = 0.0
@@ -162,14 +162,14 @@ def test_a_cache_written_before_sequences_still_serves(client):
     station."""
     (client.tmp / "values.json").write_text(json.dumps({
         "/p/a/": {"value": "21.5", "status": "ok", "ts": time.time()},
-    }))
+    }), encoding="utf-8")
     web._values_cache["mtime"] = 0.0
     body = client.get("/api/integration/values").get_json()
     assert body["/p/a/"]["value"] == "21.5"
 
 
 def test_the_oldest_flat_cache_shape_still_serves(client):
-    (client.tmp / "values.json").write_text(json.dumps({"/p/a/": "21.5"}))
+    (client.tmp / "values.json").write_text(json.dumps({"/p/a/": "21.5"}), encoding="utf-8")
     web._values_cache["mtime"] = 0.0
     body = client.get("/api/integration/values").get_json()
     assert body["/p/a/"]["value"] == "21.5"
@@ -177,7 +177,7 @@ def test_the_oldest_flat_cache_shape_still_serves(client):
 
 
 def test_a_sequenceless_cache_reports_sequence_zero(client):
-    (client.tmp / "values.json").write_text(json.dumps({"/p/a/": "1"}))
+    (client.tmp / "values.json").write_text(json.dumps({"/p/a/": "1"}), encoding="utf-8")
     web._values_cache["mtime"] = 0.0
     assert client.get(
         "/api/integration/values?since=0",
@@ -185,7 +185,7 @@ def test_a_sequenceless_cache_reports_sequence_zero(client):
 
 
 def test_a_half_written_cache_does_not_take_the_endpoint_down(client):
-    (client.tmp / "values.json").write_text('{"seq": 3, "values": {')
+    (client.tmp / "values.json").write_text('{"seq": 3, "values": {', encoding="utf-8")
     web._values_cache["mtime"] = 0.0
     response = client.get("/api/integration/values")
     assert response.status_code == 200

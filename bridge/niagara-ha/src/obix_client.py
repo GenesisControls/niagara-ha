@@ -1511,6 +1511,23 @@ class ObixClient:
 
     # -- Lifecycle -----------------------------------------------------
 
+    def disconnect(self) -> None:
+        """Drop the connection state and the Watch, keeping the session.
+
+        This is what a rescan needs: rediscovery is driven by `connected`
+        going false, and the loop in main.py used to do that by assigning to
+        `connected` -- which is a read-only property, so every rescan raised
+        AttributeError and killed the process. s6 restarted it, which meant
+        `close` never ran and the Watch (up to 1,800 subscriptions) was left
+        orphaned on the station until its lease lapsed.
+
+        Deleting the Watch here rather than only in `close` is the other half
+        of that fix: a rescan builds a new one, and the station should not be
+        holding two.
+        """
+        self._watch_delete()
+        self._connected = False
+
     def close(self) -> None:
         self._watch_delete()
         self._session.close()

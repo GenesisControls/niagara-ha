@@ -5,7 +5,10 @@ which is the same way they already coordinate over points.yaml.
 """
 import sys
 import time
+import os
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
@@ -39,12 +42,18 @@ def test_the_reason_is_kept_but_never_breaks_the_timestamp():
 
 
 def test_a_corrupt_request_file_reads_as_nothing_pending():
-    rescan.REQUEST_FILE.write_text("not a timestamp\n")
+    rescan.REQUEST_FILE.write_text("not a timestamp\n", encoding="utf-8")
     assert rescan.pending() == 0.0
     # It is still consumable, so a bad file cannot wedge the loop forever.
     assert rescan.take_request() is True
 
 
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="needs a path the OS refuses to create. /proc/nope is unwritable "
+           "on Linux, which is where the add-on runs, but on Windows it "
+           "resolves to a creatable path and is made happily -- so this "
+           "asserted the platform rather than the code.")
 def test_an_unwritable_location_is_reported_not_raised():
     rescan.REQUEST_FILE = Path("/proc/nope/rescan.request")
     assert rescan.request_rescan() == 0.0

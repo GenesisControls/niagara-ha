@@ -61,7 +61,7 @@ def client(tmp_path, monkeypatch):
         history_store, "HISTORIES_FILE", tmp_path / "histories.yaml",
     )
     monkeypatch.setattr(web, "_load_selections", lambda: SELECTIONS)
-    (tmp_path / "histories_catalogue.json").write_text(json.dumps(CATALOGUE))
+    (tmp_path / "histories_catalogue.json").write_text(json.dumps(CATALOGUE), encoding="utf-8")
     web.app.config["TESTING"] = True
     with web.app.test_client() as test_client:
         test_client.tmp = tmp_path
@@ -118,7 +118,7 @@ def test_a_station_with_no_history_service_says_why(client):
     (client.tmp / "histories_catalogue.json").write_text(json.dumps({
         "histories": [], "links": {}, "checked_at": 1.0,
         "error": "The oBIX lobby advertises no obix:HistoryService.",
-    }))
+    }), encoding="utf-8")
     body = client.get("/api/histories").get_json()
     assert "HistoryService" in body["error"]
     assert body["available"] == []
@@ -270,6 +270,6 @@ def test_the_probe_is_served_once_it_exists(client):
     (client.tmp / "histories_probe.json").write_text(json.dumps({
         "service_advertised": "histories/", "history_count": 3,
         "linked_points": 1, "checked_at": 1.0,
-    }))
+    }), encoding="utf-8")
     body = client.get("/api/histories/probe").get_json()
     assert body["history_count"] == 3

@@ -152,7 +152,7 @@ def load_device_folders() -> list[str]:
     if not DEVICE_FOLDERS_FILE.exists():
         return []
     try:
-        with open(DEVICE_FOLDERS_FILE) as f:
+        with open(DEVICE_FOLDERS_FILE, encoding="utf-8") as f:
             data = yaml.safe_load(f)
         if isinstance(data, dict) and "folders" in data:
             return [str(f) for f in data["folders"] if f]
@@ -168,7 +168,7 @@ def save_device_folders(folders: list[str]) -> None:
         "_comment": "Folders marked as HA devices. All points under a folder are grouped into one device.",
         "folders": sorted(set(folders)),
     }
-    with open(DEVICE_FOLDERS_FILE, "w") as f:
+    with open(DEVICE_FOLDERS_FILE, "w", encoding="utf-8") as f:
         yaml.safe_dump(output, f, default_flow_style=False, sort_keys=False, width=10000)
     logger.info("Saved %d device folders", len(folders))
 
@@ -245,7 +245,7 @@ def _fast_load_points_yaml(filepath: Path) -> dict[str, dict]:
     current: dict | None = None
     in_points = False
 
-    with open(filepath) as f:
+    with open(filepath, encoding="utf-8") as f:
         for line in f:
             stripped = line.strip()
             if not in_points:
@@ -383,7 +383,7 @@ def write_point_selections(selections: dict[str, dict]) -> None:
 
     POINTS_DIR.mkdir(parents=True, exist_ok=True)
     tmp = POINTS_FILE.with_suffix(".tmp")
-    with open(tmp, "w") as handle:
+    with open(tmp, "w", encoding="utf-8") as handle:
         handle.write(fast_dump_points(ordered))
     # Rename is atomic, so a crash mid-write cannot truncate a 5 MB file of
     # the user's point selections.
@@ -412,7 +412,7 @@ def load_auto_enable_rules() -> list[str]:
     if not RULES_FILE.exists():
         return []
     try:
-        with open(RULES_FILE) as f:
+        with open(RULES_FILE, encoding="utf-8") as f:
             data = yaml.safe_load(f)
         if isinstance(data, dict) and "patterns" in data:
             return [str(p) for p in data["patterns"] if p]
@@ -428,7 +428,7 @@ def save_auto_enable_rules(patterns: list[str]) -> None:
         "_comment": "Glob patterns matched against point name and path. Matching points are auto-enabled on discovery.",
         "patterns": patterns,
     }
-    with open(RULES_FILE, "w") as f:
+    with open(RULES_FILE, "w", encoding="utf-8") as f:
         yaml.safe_dump(output, f, default_flow_style=False, sort_keys=False, width=10000)
     logger.info("Saved %d auto-enable rules", len(patterns))
 
@@ -524,7 +524,7 @@ def save_point_selections(
 
     POINTS_DIR.mkdir(parents=True, exist_ok=True)
     tmp = POINTS_FILE.with_suffix(".tmp")
-    with open(tmp, "w") as f:
+    with open(tmp, "w", encoding="utf-8") as f:
         f.write(fast_dump_points(ordered))
     tmp.replace(POINTS_FILE)
 

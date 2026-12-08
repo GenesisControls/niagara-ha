@@ -203,12 +203,12 @@ def test_pairing_finds_a_point_nobody_enabled():
 # -- Robustness ---------------------------------------------------------
 
 def test_a_damaged_file_reads_as_empty_rather_than_failing(store):
-    store.write_text("histories: [this is not a mapping\n")
+    store.write_text("histories: [this is not a mapping\n", encoding="utf-8")
     assert history_store.load() == {"enabled": False, "histories": {}}
 
 
 def test_a_file_holding_the_wrong_type_reads_as_empty(store):
-    store.write_text("- a\n- b\n")
+    store.write_text("- a\n- b\n", encoding="utf-8")
     assert history_store.load()["histories"] == {}
 
 

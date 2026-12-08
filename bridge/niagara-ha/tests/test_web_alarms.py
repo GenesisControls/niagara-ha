@@ -38,7 +38,7 @@ def client(tmp_path, monkeypatch):
 
 
 def write(client, name, payload):
-    (client.tmp / name).write_text(json.dumps(payload))
+    (client.tmp / name).write_text(json.dumps(payload), encoding="utf-8")
 
 
 ALARM = {
@@ -130,7 +130,7 @@ def test_a_poll_error_reaches_the_caller(client):
 
 def test_a_half_written_cache_does_not_take_the_api_down(client):
     """The poll loop writes atomically, but a truncated file must not 500."""
-    (client.tmp / "alarms.json").write_text('{"records": [')
+    (client.tmp / "alarms.json").write_text('{"records": [', encoding="utf-8")
     write(client, "alarms_probe.json", WORKING_PROBE)
     response = client.get("/api/alarms")
     assert response.status_code == 200
@@ -138,7 +138,7 @@ def test_a_half_written_cache_does_not_take_the_api_down(client):
 
 
 def test_a_cache_holding_the_wrong_type_is_ignored(client):
-    (client.tmp / "alarms.json").write_text("[1, 2, 3]")
+    (client.tmp / "alarms.json").write_text("[1, 2, 3]", encoding="utf-8")
     write(client, "alarms_probe.json", WORKING_PROBE)
     assert client.get("/api/alarms").get_json()["records"] == []
 
