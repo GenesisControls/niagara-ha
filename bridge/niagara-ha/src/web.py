@@ -2639,4 +2639,12 @@ if __name__ == "__main__":
     # request open for up to 45 seconds waiting for a change, and on a
     # single-threaded server that would block the management UI for the
     # whole of it.
-    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
+    # Binding every interface is required here and is not an exposure:
+    # config.yaml sets `ingress: true` and declares NO `ports:` mapping, so
+    # 8099 is published only on the Supervisor's internal Docker network --
+    # reachable by the ingress proxy and by the custom component at
+    # http://<slug>:8099, and not from the host or the LAN. Binding 127.0.0.1
+    # instead would make the panel unreachable. If a `ports:` mapping is ever
+    # added to config.yaml, this comment stops being true and the UI becomes
+    # LAN-reachable with no authentication of its own.
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)  # nosec B104

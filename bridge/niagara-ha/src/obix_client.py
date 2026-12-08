@@ -10,6 +10,19 @@ instead of N individual GETs) and Batch reads for bulk operations.
 import logging
 import re
 import xml.etree.ElementTree as ET
+
+# Parsing is defused; ET above is kept for the Element type annotations.
+#
+# This is not a theoretical hardening. Verified on CPython 3.12.10:
+# ET.fromstring REFUSES an external entity (so no file disclosure) but
+# EXPANDS internal ones, so a DOCTYPE with nested entity definitions in an
+# oBIX response expands without bound and exhausts the add-on's memory.
+# The documents parsed here come off the network from the station, which is
+# the untrusted side of this process' only trust boundary -- and on a plain
+# http:// station anything on the path can supply them. defusedxml refuses
+# entity declarations outright, which costs nothing: oBIX has no legitimate
+# use for a DTD.
+from defusedxml.ElementTree import fromstring as _defused_fromstring
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -330,9 +343,7 @@ class ObixClient:
         try:
             resp = self._session.get(f"{self._base_url}/about/", timeout=10)
             resp.raise_for_status()
-            root = ET.fromstring(resp.text)
-            if root.tag == f"{{{OBIX_NS}}}err":
-                raise ObixError(root.get("display", "Unknown oBIX error"))
+            root = self._parse(resp.text)
             self._connected = True
             logger.info("Connected to Niagara at %s", self._base_url)
             self._detect_services()
@@ -386,30 +397,47 @@ class ObixClient:
                 return href[len(prefix):] or "/"
         return href
 
+    @staticmethod
+    def _parse(text: str) -> ET.Element:
+        """An oBIX document from a response body, or ObixError if it is one.
+
+        Every response in this client goes through here, which is the point:
+        an `err` root is how oBIX reports a permissions problem or a bad path,
+        and it arrives as HTTP 200, so a caller that only checks the status
+        code reads a refusal as a success.
+
+        Two known gaps are deliberately still open here, and both are recorded
+        in docs/REVIEW-FINDINGS.md rather than fixed in a commit about XML
+        entities -- this helper exists so each has one place to land:
+
+        * An empty body raises ET.ParseError, which no caller catches, so a
+          write that the station DID apply is reported as a failure.
+        * Any parseable non-oBIX document passes. An HTML login page at
+          HTTP 200 makes write_point and test_connection both return True.
+        """
+        root = _defused_fromstring(text)
+        if root.tag == f"{{{OBIX_NS}}}err":
+            raise ObixError(root.get("display", "Unknown oBIX error"))
+        return root
+
     def _get(self, path: str) -> ET.Element:
         url = f"{self._base_url}{path}"
         resp = self._session.get(url, timeout=30)
         resp.raise_for_status()
-        root = ET.fromstring(resp.text)
-        if root.tag == f"{{{OBIX_NS}}}err":
-            raise ObixError(root.get("display", "Unknown oBIX error"))
+        root = self._parse(resp.text)
         return root
 
     def _post(self, path: str, body: str) -> ET.Element:
         url = f"{self._base_url}{path}"
         resp = self._session.post(url, data=body, timeout=30)
         resp.raise_for_status()
-        root = ET.fromstring(resp.text)
-        if root.tag == f"{{{OBIX_NS}}}err":
-            raise ObixError(root.get("display", "Unknown oBIX error"))
+        root = self._parse(resp.text)
         return root
 
     def _post_url(self, url: str, body: str) -> ET.Element:
         resp = self._session.post(url, data=body, timeout=30)
         resp.raise_for_status()
-        root = ET.fromstring(resp.text)
-        if root.tag == f"{{{OBIX_NS}}}err":
-            raise ObixError(root.get("display", "Unknown oBIX error"))
+        root = self._parse(resp.text)
         return root
 
     # -- Alarms --------------------------------------------------------
@@ -1207,9 +1235,7 @@ class ObixClient:
         url = f"{self._base_url}{path}"
         resp = self._session.put(url, data=body, timeout=30)
         resp.raise_for_status()
-        root = ET.fromstring(resp.text)
-        if root.tag == f"{{{OBIX_NS}}}err":
-            raise ObixError(root.get("display", "Unknown oBIX error"))
+        root = self._parse(resp.text)
         return root
 
     def point_ops(self, path: str) -> dict[str, str]:

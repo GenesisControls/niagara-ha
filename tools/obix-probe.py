@@ -38,7 +38,11 @@ import argparse
 import getpass
 import os
 import sys
-import xml.dom.minidom as minidom
+# Both XML parses here are defused. The documents come from a station over
+# the network, and CPython's own parsers expand internal entities without
+# bound -- see the note in bridge/niagara-ha/src/obix_client.py. This script
+# imports obix_client below, so defusedxml is already a hard requirement.
+import defusedxml.minidom as minidom
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -235,7 +239,7 @@ class Probe:
 
     def ops(self, path: str, raw: str) -> dict[str, str]:
         """Every op the point advertises, with its contracts followed."""
-        import xml.etree.ElementTree as ET
+        from defusedxml import ElementTree as ET
 
         self.say.rule("Operations, and what each one takes")
         try:

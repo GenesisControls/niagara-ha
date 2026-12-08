@@ -169,7 +169,11 @@ def _slugify(text: str) -> str:
 
 
 def _stable_id(path: str) -> str:
-    return hashlib.md5(path.encode()).hexdigest()[:12]
+    # Not a security hash: this is a short, stable, reversible-by-nobody label
+    # for a point path, and it must keep producing the same digest or every
+    # entity unique_id changes. usedforsecurity=False says so to the scanners
+    # and to FIPS builds, where plain md5() raises; the digest is unaffected.
+    return hashlib.md5(path.encode(), usedforsecurity=False).hexdigest()[:12]
 
 
 _NIAGARA_ESCAPE_RE = re.compile(r"\$([0-9a-fA-F]{2})")
