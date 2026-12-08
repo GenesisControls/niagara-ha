@@ -53,6 +53,11 @@ jobs:
       - name: Add-on tests
         run: python -m pytest bridge/niagara-ha/tests -q
 
+      # The CodeQL reporter in .github/scripts is the thing that decides
+      # whether a CodeQL run passes, so it gets tested like anything else.
+      - name: CI script tests
+        run: python -m pytest .github/scripts -q
+
   security:
     runs-on: ubuntu-latest
     steps:

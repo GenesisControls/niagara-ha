@@ -1,15 +1,24 @@
 # CodeQL static analysis.
 #
-# Note on where this will and will not run: GitHub code scanning is free for
-# PUBLIC repositories, and for private ones only with GitHub Advanced
-# Security, which personal accounts do not have. On a private personal
-# repository the analyze step fails at upload with "Advanced Security must be
-# enabled for this repository to use code scanning".
+# GitHub code scanning is free for PUBLIC repositories, and for private ones
+# only with GitHub Advanced Security, which a personal account does not have.
+# On the first push here the analysis ran to completion and then failed at the
+# upload step: "Code scanning is not enabled for this repository."
 #
-# The workflow is committed anyway, because it is the thing that has to exist
-# the moment the repository is made public, and because a workflow added later
-# is a workflow nobody remembers to add. Until then, `bandit` run locally
-# covers the same ground for the Python side.
+# That is worth working around rather than accepting, because the analysis is
+# the expensive part and it had already finished -- the results existed and
+# only had nowhere to go. So `analyze` runs with `upload: never` and an output
+# directory, the SARIF is kept as a build artifact, and
+# .github/scripts/report_codeql.py reads it, writes a table to the job summary
+# and fails the job on an error-severity result. The effect is a CodeQL check
+# that reports something on a private repository rather than a red X that
+# means "not entitled".
+#
+# WHEN THIS REPOSITORY BECOMES PUBLIC: drop `upload: never` and `output:` and
+# delete the two steps after Analyze. The native integration is better in
+# every way -- annotations on the diff, alerts that track across commits, and
+# dismissal with a recorded reason -- and none of that is reachable from an
+# artifact.
 name: CodeQL
 
 on:
@@ -64,3 +73,23 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          # Both of these come out when the repository goes public. See the
+          # note at the top of this file.
+          upload: never
+          output: sarif-results
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-${{ matrix.language }}
+          path: sarif-results
+          if-no-files-found: error
+
+      # Without this the analysis runs and nobody ever looks at it. The script
+      # exits non-zero on an error-severity result, and also on finding no
+      # SARIF at all -- a green check over an analysis that produced nothing
+      # is the worst available outcome.
+      - name: Report the findings
+        if: always()
+        run: python .github/scripts/report_codeql.py sarif-results
