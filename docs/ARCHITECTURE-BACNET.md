@@ -16,7 +16,7 @@ document that reads as though it were would be worse than no document.
 | BACnet/SC | configurable, deliberately not buildable — blocked on the library |
 | Client half (discover, read, write, COV) | not started |
 | Server half (publish HA entities as objects) | not started |
-| Schedules, histories, alarm recipients | requested, under evaluation |
+| Schedules, histories, alarm recipients | **evaluated, not started** — see [DECISION-SCHEDULES-TRENDS-ALARMS.md](DECISION-SCHEDULES-TRENDS-ALARMS.md) |
 
 ## The seam
 
@@ -210,14 +210,28 @@ licensing benefit worth remembering: the station then only ever acts as a
 *client*, which every JACE can do, so no `export=true` feature is needed on the
 station at all.
 
-### Requested, under evaluation
-Schedule import / edit / export / migrate, trend-log history import and export,
-and alarm recipient registration in both directions (Home Assistant as a
-recipient, and adding a recipient to a device's Notification Class). The
-protocol mechanisms and what `bacpypes3` actually supports are being checked
-before any of this is designed; the round-trip risk on schedules and the
-historical-statistics import path in Home Assistant are the parts most likely
-to not work in practice.
+### Schedules, trends and alarms
+Evaluated, with the verdicts and build order in
+[DECISION-SCHEDULES-TRENDS-ALARMS.md](DECISION-SCHEDULES-TRENDS-ALARMS.md).
+In short: build trend **import** first, then the two event-notification
+handlers plus `GetEventInformation` polling, then schedule read and migrate.
+Do not build trend export, and defer a schedule editing UI indefinitely — no
+Home Assistant concept can represent a BACnet schedule, so that is a frontend
+project that dwarfs the BACnet work.
+
+Two findings from that evaluation change things here.
+
+**Registering as an alarm recipient today would be worse than not doing it.**
+bacpypes3 has no `do_ConfirmedEventNotificationRequest` and no
+`do_UnconfirmedEventNotificationRequest`, so a confirmed notification raises
+`UnrecognizedService` and **sends a RejectPDU back to the device**, which logs
+a failed recipient; an unconfirmed one is dropped silently. The handlers come
+before the registration, not after.
+
+**There is a second reason to want BACnet/SC**, independent of encryption.
+Receiving notifications means being a server at a stable address on UDP/47808,
+which NAT breaks. The foreign-device and BBMD modes above are one answer; SC is
+hub-based and outbound-only, and Niagara 4.14 claims B-SCHUB.
 
 ## Two decisions still open
 

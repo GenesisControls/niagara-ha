@@ -559,9 +559,27 @@ because it matches an asset register or a tender document almost uniquely.
 
 ## Still outstanding
 
-The evaluation of **schedule import/export/migrate, trend-log history
-import/export, and alarm-recipient registration in both directions** had not
-reported when this document was written. The requirement is recorded in
-`ARCHITECTURE-BACNET.md`; the design is not, deliberately, because the
-round-trip risk on schedules and Home Assistant's historical-statistics import
-path are both likely to constrain what is worth building.
+The evaluation of **schedules, trend histories and alarm recipients** has since
+reported, and its verdicts and build order are in
+[DECISION-SCHEDULES-TRENDS-ALARMS.md](DECISION-SCHEDULES-TRENDS-ALARMS.md).
+Two things in it belong here as well, because they are defects rather than
+design:
+
+- **Registering Home Assistant as an alarm recipient today would be worse than
+  not doing it.** bacpypes3 implements neither event-notification handler, so a
+  confirmed notification raises `UnrecognizedService` and **returns a RejectPDU
+  to the device**, which logs a failed recipient and may stop trying; an
+  unconfirmed one is dropped in silence. The handlers have to come first.
+- **`read_range` discards `resultFlags`, `itemCount` and
+  `firstSequenceNumber`** (`service/object.py:1268`), so paging and
+  missed-record detection are impossible without patching or reimplementing
+  it. The decoder is complete and correct; it is the one blocking gap in trend
+  import.
+
+Three defects in `local/schedule.py` and a hardcoded Thursday in
+`local/event.py:678` are recorded there too. They matter only if the server
+half reuses those modules, which is a decision not yet made.
+
+A separate strand of that research — Annex K BIBB detail, schedule
+writability, and real-world ReadRange support — was still running when this
+was written. Anything it adds goes into that document, not this one.
