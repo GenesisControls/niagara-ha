@@ -88,7 +88,12 @@ else
     [ -n "$ZIP" ] || ZIP="$CONFIG/niagara-write.1.zip"
 fi
 TARGET="$CC/niagara"
-BACKUP="$CC/niagara.bak"
+#: Deliberately NOT inside custom_components. Home Assistant treats every
+#: directory in there with a manifest.json as an integration, so a backup
+#: left beside the real one is a second copy of the same domain -- it gets
+#: scanned, complained about in the log, and is exactly the kind of clutter
+#: nobody looks for when something behaves oddly later.
+BACKUP="$CONFIG/niagara.bak"
 WANT_BEFORE="3.34.0"
 WANT_AFTER="3.34.0+write.1"
 
@@ -151,6 +156,11 @@ if [ -e "$BACKUP" ]; then
     # the known-good copy with the already-modified one, leaving nothing to
     # roll back to.
     echo "Keeping the existing backup at $BACKUP."
+elif [ "$before" = "$WANT_AFTER" ]; then
+    # Backing up a copy of what we are about to install preserves nothing and
+    # only looks like safety. Say so rather than making a reassuring noise.
+    echo "No backup made: $before is already this version, so there is"
+    echo "nothing of yours in it to preserve."
 else
     cp -r "$TARGET" "$BACKUP"
     echo "Backed up to $BACKUP (version $before)."
@@ -188,5 +198,9 @@ echo "Now restart Home Assistant: Settings > System > top right > Restart."
 echo "A config-entry reload is not enough; changed Python is only re-imported"
 echo "on a restart."
 echo
-echo "To roll back:"
-echo "  rm -rf $TARGET && mv $BACKUP $TARGET"
+if [ -d "$BACKUP" ]; then
+    echo "To roll back:"
+    echo "  rm -rf $TARGET && mv $BACKUP $TARGET"
+else
+    echo "There is no backup to roll back to -- see above for why."
+fi

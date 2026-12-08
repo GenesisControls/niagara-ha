@@ -47,7 +47,7 @@ out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
 check "exits non-zero" "$rc" "1"
 check "says REFUSED" "$(echo "$out" | grep -c REFUSED)" "1"
 check "names the version found" "$(echo "$out" | grep -q "3.40.1" && echo yes || echo no)" "yes"
-check "made no backup" "$([ -e "$R/config/custom_components/niagara.bak" ] && echo yes || echo no)" "no"
+check "made no backup" "$([ -e "$R/config/niagara.bak" ] && echo yes || echo no)" "no"
 check "left the manifest alone" "$(version_of "$R/config/custom_components/niagara/manifest.json")" "3.40.1"
 check "did not add control.py" "$([ -f "$R/config/custom_components/niagara/control.py" ] && echo yes || echo no)" "no"
 rm -rf "$R"
@@ -58,8 +58,9 @@ make_fake "$R" "3.34.0"
 out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
 check "exits zero" "$rc" "0"
 check "manifest is now write.1" "$(version_of "$R/config/custom_components/niagara/manifest.json")" "3.34.0+write.1"
-check "backup exists" "$([ -d "$R/config/custom_components/niagara.bak" ] && echo yes || echo no)" "yes"
-check "backup holds the old version" "$(version_of "$R/config/custom_components/niagara.bak/manifest.json")" "3.34.0"
+check "backup exists" "$([ -d "$R/config/niagara.bak" ] && echo yes || echo no)" "yes"
+check "backup holds the old version" "$(version_of "$R/config/niagara.bak/manifest.json")" "3.34.0"
+check "backup is NOT inside custom_components" "$([ -e "$R/config/custom_components/niagara.bak" ] && echo yes || echo no)" "no"
 for f in control.py number.py switch.py select.py; do
     check "placed $f" "$([ -f "$R/config/custom_components/niagara/$f" ] && echo yes || echo no)" "yes"
 done
@@ -69,12 +70,12 @@ check "did not scatter files beside the folder" "$([ -f "$R/config/custom_compon
 check "tells you to restart" "$(echo "$out" | grep -ci 'restart Home Assistant')" "1"
 
 echo "3. a second run keeps the original backup"
-echo "tampered" > "$R/config/custom_components/niagara.bak/manifest.json"
+echo "tampered" > "$R/config/niagara.bak/manifest.json"
 cp "$ZIP" "$R/config/niagara-write.1.zip"
 out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
 check "exits zero on re-run" "$rc" "0"
 check "says it is re-installing" "$(echo "$out" | grep -ci 're-installing')" "1"
-check "kept the existing backup" "$(cat "$R/config/custom_components/niagara.bak/manifest.json")" "tampered"
+check "kept the existing backup" "$(cat "$R/config/niagara.bak/manifest.json")" "tampered"
 rm -rf "$R"
 
 echo "4. a missing zip is refused before anything is touched"
@@ -84,7 +85,7 @@ rm "$R/config/niagara-write.1.zip"
 out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
 check "exits non-zero" "$rc" "1"
 check "says REFUSED" "$(echo "$out" | grep -c REFUSED)" "1"
-check "made no backup" "$([ -e "$R/config/custom_components/niagara.bak" ] && echo yes || echo no)" "no"
+check "made no backup" "$([ -e "$R/config/niagara.bak" ] && echo yes || echo no)" "no"
 rm -rf "$R"
 
 echo "5. a config dir with no niagara folder is refused"
@@ -109,7 +110,7 @@ HApath="$R/mnt/data/supervisor/homeassistant/custom_components/niagara"
 check "exits zero" "$rc" "0"
 check "installed there" "$(version_of "$HApath/manifest.json")" "3.34.0+write.1"
 check "placed control.py there" "$([ -f "$HApath/control.py" ] && echo yes || echo no)" "yes"
-check "backed up there" "$([ -d "$HApath.bak" ] && echo yes || echo no)" "yes"
+check "backed up there" "$([ -d "$R/mnt/data/supervisor/homeassistant/niagara.bak" ] && echo yes || echo no)" "yes"
 check "did not touch any /config" "$([ -e "$R/config" ] && echo yes || echo no)" "no"
 rm -rf "$R"
 
@@ -151,6 +152,19 @@ out=$(ROOT="$R" sh "$SCRIPT" "$R/niagara-write.1.zip" 2>&1); rc=$?
 check "exits zero" "$rc" "0"
 check "installed into /homeassistant" "$(version_of "$R/homeassistant/custom_components/niagara/manifest.json")" "3.34.0+write.1"
 check "left the add-on config alone" "$([ -e "$R/config/custom_components/niagara" ] && echo yes || echo no)" "no"
+rm -rf "$R"
+
+echo "10. re-installing over the same version makes no pretend backup"
+# Copying what you are about to install preserves nothing. Saying "backed
+# up" anyway is worse than saying nothing: it invites a rollback that would
+# restore the very code you were trying to get rid of.
+R=$(mktemp -d)
+make_fake "$R" "3.34.0+write.1"
+out=$(ROOT="$R" sh "$SCRIPT" 2>&1); rc=$?
+check "exits zero" "$rc" "0"
+check "made no backup" "$([ -e "$R/config/niagara.bak" ] && echo yes || echo no)" "no"
+check "says nothing to preserve" "$(echo "$out" | grep -q 'nothing of yours' && echo yes || echo no)" "yes"
+check "does not offer a rollback" "$(echo "$out" | grep -q 'To roll back' && echo yes || echo no)" "no"
 rm -rf "$R"
 
 echo
