@@ -80,7 +80,29 @@ jobs:
 
       # Known CVEs in the declared dependencies. Audits the requirement files
       # rather than the environment, so it reports what would be installed.
+      #
+      # Queries OSV rather than the default PyPI service, and retries: the
+      # first red build here was a 15-second read timeout to pypi.org with no
+      # finding behind it. A security gate that fails at random is a gate
+      # people learn to ignore, and then a real CVE lands behind a red X
+      # nobody reads. OSV answers in bulk instead of per-package, so there is
+      # less to time out, and three attempts covers a blip without hiding a
+      # service that is properly down.
       - name: pip-audit
         run: |
-          pip-audit -r bacnet/requirements.txt --strict
-          pip-audit -r bridge/niagara-ha/requirements.txt --strict
+          audit() {
+            for attempt in 1 2 3; do
+              if pip-audit -r "$1" --strict \
+                            --vulnerability-service osv --timeout 60; then
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "::warning::pip-audit attempt $attempt failed for $1; retrying in 15s"
+                sleep 15
+              fi
+            done
+            echo "pip-audit failed three times for $1"
+            return 1
+          }
+          audit bacnet/requirements.txt
+          audit bridge/niagara-ha/requirements.txt
