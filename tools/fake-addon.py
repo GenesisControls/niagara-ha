@@ -267,6 +267,30 @@ class Handler(BaseHTTPRequestHandler):
         })
 
 
+class Server(ThreadingHTTPServer):
+    """A server that does not shout when a client hangs up.
+
+    Home Assistant polls on an interval and aiohttp recycles keep-alive
+    connections, so the client closing one mid-idle is routine. The stdlib
+    treats it as an unhandled error and prints a forty-line traceback for
+    each one, which buries the WRITE lines that are the only reason to be
+    watching this terminal -- and reads, to anyone running this for the
+    first time, as the stub being broken.
+
+    Anything that is not a dropped connection still gets printed, on one
+    line, because a real fault in here must not be silent.
+    """
+
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:
+        err = sys.exc_info()[1]
+        if isinstance(err, ConnectionError):
+            return
+        print(f"[{stamp()}] handler error: {type(err).__name__}: {err}",
+              flush=True)
+
+
 def lan_address() -> str:
     """The address Home Assistant should be pointed at.
 
@@ -286,7 +310,7 @@ def lan_address() -> str:
 
 def main() -> int:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
-    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    server = Server(("0.0.0.0", port), Handler)
 
     writable = [p for p in POINTS if p.get("allow_write")]
     print(f"Fake Niagara add-on on port {port}")

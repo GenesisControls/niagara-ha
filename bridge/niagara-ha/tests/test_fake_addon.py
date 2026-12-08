@@ -15,7 +15,9 @@ drops the only enum, or the only unbounded number, this says so.
 import importlib.util
 import json
 import sys
+import struct
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -59,7 +61,7 @@ def stub():
 @pytest.fixture(scope="module")
 def server(stub):
     """The stub actually serving, on a port the OS picks."""
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), stub.Handler)
+    httpd = stub.Server(("127.0.0.1", 0), stub.Handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
@@ -348,3 +350,58 @@ def test_a_writable_point_is_both_a_sensor_and_a_control(parsed):
         uids = [e._attr_unique_id for e in entities]
         assert None not in uids, f"{platform} has an entity with no unique id"
         assert len(set(uids)) == len(uids), f"{platform} repeats a unique id"
+
+
+def test_a_dropped_connection_prints_no_traceback(stub, capfd):
+    """Home Assistant recycles keep-alive connections, so this happens on an
+    interval forever. The stdlib's forty-line traceback per occurrence would
+    bury the WRITE lines, which are the whole point of watching the terminal.
+    """
+    import socket
+    httpd = stub.Server(("127.0.0.1", 0), stub.Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        # Connect, say nothing, and reset rather than close cleanly.
+        sock = socket.create_connection(httpd.server_address, timeout=5)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                        struct.pack("ii", 1, 0))
+        sock.close()
+        # And one that sends half a request line, then vanishes.
+        sock = socket.create_connection(httpd.server_address, timeout=5)
+        sock.sendall(b"GET /api/integration/po")
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                        struct.pack("ii", 1, 0))
+        sock.close()
+        time.sleep(0.5)
+    finally:
+        httpd.shutdown()
+
+    out, err = capfd.readouterr()
+    assert "Traceback" not in out + err
+    assert "ConnectionReset" not in out + err
+    assert "handler error" not in out + err
+
+
+def test_a_real_handler_fault_is_still_reported(stub, capfd):
+    """The counterpart: the quiet handle_error must not swallow a genuine
+    bug in the stub, or this fixture could fail silently for weeks.
+    """
+    class Broken(stub.Handler):
+        def do_GET(self):
+            raise RuntimeError("deliberate")
+
+    httpd = stub.Server(("127.0.0.1", 0), Broken)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        try:
+            get(f"http://127.0.0.1:{httpd.server_address[1]}", "/anything")
+        except Exception:
+            pass
+        time.sleep(0.5)
+    finally:
+        httpd.shutdown()
+
+    out, _ = capfd.readouterr()
+    assert "handler error: RuntimeError: deliberate" in out
+    assert "Traceback" not in out
