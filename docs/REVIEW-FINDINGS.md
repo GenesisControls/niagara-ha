@@ -277,6 +277,95 @@ Tests that drove the real coordinator over HTTP against a stub add-on existed
 and were deleted earlier in this project. They covered five of the bugs above.
 Losing them was expensive.
 
+## What CodeQL found
+
+CodeQL `security-extended` ran on the first push, over Python and the Actions
+workflows. The Actions analysis is clean. Python reported **25
+error-severity** findings and no warnings, every one of them in
+`bridge/niagara-ha/src` — the oBIX add-on. Nothing in `bacnet/` and nothing in
+`bridge/custom_components/`.
+
+Two notes on how this is wired, because the arrangement is unusual:
+
+- Code scanning needs a public repository or Advanced Security, so the upload
+  fails here. The **analysis itself completed** — so
+  `.github/workflows/codeql.yml` keeps the SARIF as an artifact and
+  `.github/scripts/report_codeql.py` reads it, writes a table to the job
+  summary, and fails the job. That is a working check on a private
+  repository, not a red X meaning "not entitled".
+- The 25 below are recorded in `.github/scripts/codeql-baseline.txt`, so they
+  are reported on every run and do not fail the build, while anything **new**
+  does. A gate that fails on 25 pre-existing findings in a component being
+  retired is a gate somebody switches off. The baseline keys on rule and file
+  with no line number, which has a real cost: a second finding of the same
+  rule in the same file will not fail the build. A test asserts that nothing
+  outside `bridge/niagara-ha/src/` can be baselined at all.
+
+### Fixed: the station's Watch href was accepted verbatim (`py/partial-ssrf`)
+
+The one exploitable finding in the set, and worth the whole exercise.
+
+A Watch is created by POSTing to `/watchService/make/`, and the station
+answers with the new Watch's href. `_create_watch` took an absolute href
+**as-is**, and every later Watch request — add, pollChanges, pollRefresh,
+remove, delete — is a POST to it. `requests` applies a session's `auth` to
+whatever host it is handed, so an href on another host would have sent the
+oBIX user's password there.
+
+It needs a compromised station or a MITM, and a MITM is realistic because
+this client is routinely configured with TLS verification off. `_origin` now
+refuses a Watch that is not on the configured station, normalising scheme
+case and default ports so a legitimate href is never refused — a guard that
+fires on a good response gets deleted by the next person debugging a Watch.
+Refusing costs nothing: the caller already falls back to reading points
+directly. Nineteen tests in `tests/test_obix_origin.py`.
+
+The two `py/partial-ssrf` entries still in the baseline are `_get` and
+`_post`, where a path is appended to a fixed base URL. Only the path is
+influenced and concatenation cannot override the scheme or host, so no
+request can leave the station; traversal inside the station's own URL space
+is of no consequence, because the credentials are the station's own.
+
+### False positive: `py/path-injection` ×3
+
+Checked rather than assumed. All three build a path from a template id, and
+all three are downstream of
+
+```python
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+```
+
+which is anchored at both ends and admits no `/`, `.` or `\`. CodeQL does not
+model a regex as a sanitiser. Baselined rather than suppressed in the source,
+so that loosening the regex makes it visible again.
+
+One real inconsistency found while checking, too small to fix separately:
+`validate_template_payload` strips its input before matching, and
+`delete_user_template` does not. Python's `$` also matches before a trailing
+newline, so `"abc\n"` passes the regex there. It cannot traverse — it just
+fails to find a file — but `\Z` would be exact.
+
+### Not fixed: `py/stack-trace-exposure` ×7
+
+Flask handlers in `web.py` put exception detail into the HTTP response. Real,
+and the class here most worth fixing. Mitigated by the add-on being
+ingress-only — `config.yaml` declares no `ports:` mapping, so the UI is
+reachable only through Home Assistant's authenticated ingress proxy, and the
+audience for a leaked traceback is a signed-in HA user. Seven handlers in
+2,600 lines of retired UI, so it was not done tonight.
+
+### Not fixed: `py/log-injection` ×13
+
+A value from a request or from the station reaches a log line without having
+its newlines stripped, so a crafted point name can forge log entries. The
+lowest-consequence class here: the log is a text file an engineer reads, it
+gates no decision and nothing parses it.
+
+The right fix is one `logging.Filter` installed once, not edits at thirteen
+call sites — and worth knowing before starting: **CodeQL will not recognise a
+filter as a sanitiser**, so these entries stay in the baseline afterwards and
+have to be removed by hand once the filter is in.
+
 ## The Niagara module
 
 `GenesisHaBridge` contains one source file, a 46-line frozen enum. There is no

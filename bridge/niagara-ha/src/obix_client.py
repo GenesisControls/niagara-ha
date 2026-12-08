@@ -10,6 +10,7 @@ instead of N individual GETs) and Batch reads for bulk operations.
 import logging
 import re
 import xml.etree.ElementTree as ET
+from urllib.parse import urlsplit
 
 # Parsing is defused; ET above is kept for the Element type annotations.
 #
@@ -37,6 +38,25 @@ logger = logging.getLogger(__name__)
 
 OBIX_NS = "http://obix.org/ns/schema/1.0"
 NS = {"o": OBIX_NS}
+
+#: Default ports, so http://host and http://host:80 compare equal.
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin(url: str) -> tuple[str, str, int] | None:
+    """(scheme, host, port) for `url`, or None if it has no absolute origin.
+
+    Used to check that a URL the *station* supplied still points at the
+    station. See _create_watch for why that check has to exist.
+    """
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.hostname:
+        return None
+    port = parts.port or _DEFAULT_PORTS.get(parts.scheme.lower())
+    if port is None:
+        return None
+    return (parts.scheme.lower(), parts.hostname.lower(), port)
+
 
 WATCH_POINTS_PER_BATCH = 500
 WATCH_LEASE_MULTIPLIER = 3
@@ -749,6 +769,24 @@ class ObixClient:
                 return False
 
             if watch_href.startswith("http"):
+                # The station chose this URL, and every Watch request after
+                # this one is a POST to it with the session's HTTP Basic
+                # credentials attached -- requests applies session auth to
+                # whatever host it is given. So an absolute href pointing
+                # somewhere else would hand the oBIX user's password to a host
+                # of the station's choosing. That needs either a compromised
+                # station or a MITM, and a MITM is realistic here because this
+                # client is routinely configured with TLS verification off.
+                #
+                # Refusing is cheap: the caller already falls back to reading
+                # points directly when no Watch can be made.
+                if _origin(watch_href) != _origin(self._base_url):
+                    logger.error(
+                        "Refusing the Watch: the station returned an href on "
+                        "another host (%s). Reading points directly instead.",
+                        _origin(watch_href),
+                    )
+                    return False
                 self._watch_uri = watch_href
             elif watch_href.startswith("/obix"):
                 self._watch_uri = f"{self._base_url.rsplit('/obix', 1)[0]}{watch_href}"

@@ -36,6 +36,33 @@ SEVERITY_ORDER = {"error": 0, "warning": 1, "note": 2}
 #: the warnings are reported for a human to read.
 FAILING_SEVERITY = "error"
 
+#: Findings that are known, triaged, and deliberately not fixed yet. A gate
+#: that fails on 25 pre-existing findings in a retired component is a gate
+#: that gets switched off, so this records them instead: anything in here is
+#: reported and does not fail the build, anything NEW does.
+#:
+#: Each entry is "rule location". The location carries no line number, because
+#: a line number changes when anything above it is edited and a baseline that
+#: goes stale on every commit is worse than none. The cost of that is real and
+#: worth stating: a second finding of the same rule in the same file is
+#: covered by the existing entry and will not fail the build.
+#:
+#: Triage for every entry here is in docs/REVIEW-FINDINGS.md. Deleting a line
+#: from this file is how a fix gets enforced -- do that in the same commit.
+BASELINE_FILE = "codeql-baseline.txt"
+
+
+def load_baseline(path: pathlib.Path) -> set[str]:
+    """`rule file` keys from a baseline file; blank lines and # are ignored."""
+    if not path.is_file():
+        return set()
+    keys = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            keys.add(line)
+    return keys
+
 
 class Finding(tuple):
     """(severity, rule, location, message). A tuple so sorting is obvious."""
@@ -60,6 +87,11 @@ class Finding(tuple):
     @property
     def message(self) -> str:
         return self[3]
+
+    @property
+    def key(self) -> str:
+        """How the baseline identifies this finding: rule and file, no line."""
+        return f"{self.rule} {self.location.rsplit(':', 1)[0]}"
 
 
 def _location_of(result: dict) -> str:
@@ -136,45 +168,82 @@ def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
-def as_markdown(found: list[Finding]) -> str:
-    lines = [f"## CodeQL: {len(found)} result(s)", ""]
+def as_markdown(found: list[Finding], baseline: set[str] | None = None) -> str:
+    baseline = baseline or set()
+    new = [f for f in found if f.key not in baseline]
+    lines = [f"## CodeQL: {len(found)} result(s), {len(new)} not baselined",
+             ""]
     if not found:
         lines += ["No results. The SARIF is attached to this run as an "
                   "artifact.", ""]
         return "\n".join(lines)
-    lines += ["| severity | rule | where | message |", "|---|---|---|---|"]
+    lines += ["| | severity | rule | where | message |",
+              "|---|---|---|---|---|"]
     for finding in found:
+        mark = "" if finding.key in baseline else "**new**"
         lines.append(
-            f"| {finding.severity} | `{finding.rule}` "
+            f"| {mark} | {finding.severity} | `{finding.rule}` "
             f"| `{finding.location}` | {_cell(finding.message)} |"
         )
-    lines.append("")
+    lines += ["", "Baselined findings are triaged in "
+                  "`docs/REVIEW-FINDINGS.md`.", ""]
     return "\n".join(lines)
 
 
 def main(argv: list[str]) -> int:
     directory = pathlib.Path(argv[1] if len(argv) > 1 else "sarif-results")
+    baseline_path = pathlib.Path(
+        argv[2] if len(argv) > 2
+        else pathlib.Path(__file__).resolve().parent / BASELINE_FILE
+    )
     try:
         found = collect(directory)
     except FileNotFoundError as err:
         print(err, file=sys.stderr)
         return 2
 
+    baseline = load_baseline(baseline_path)
+
     for finding in found:
-        print(f"{finding.severity:8} {finding.rule:45} "
+        mark = " " if finding.key in baseline else "+"
+        print(f"{mark} {finding.severity:8} {finding.rule:45} "
               f"{finding.location}  {finding.message}")
 
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as out:
-            out.write(as_markdown(found))
+            out.write(as_markdown(found, baseline))
 
-    failing = [f for f in found if f.severity == FAILING_SEVERITY]
+    # A baseline entry that no longer matches anything is reported but does
+    # not fail: the finding may have been fixed, and a build that goes red
+    # for a fix would teach everyone to stop fixing things.
+    #
+    # Only when this run found something, though. The workflow runs one job
+    # per language, and the `actions` job legitimately finds nothing -- from
+    # its SARIF alone every Python entry looks fixed. Reporting eight
+    # "deletable" entries that are nothing of the kind, on every single run,
+    # is how a useful signal becomes noise people filter out.
+    stale = (baseline - {f.key for f in found}) if found else set()
+    if stale:
+        print(f"\n{len(stale)} baseline entr(ies) matched nothing and can be "
+              f"deleted from {baseline_path.name}:")
+        for key in sorted(stale):
+            print(f"  {key}")
+
+    failing = [f for f in found
+               if f.severity == FAILING_SEVERITY and f.key not in baseline]
     if failing:
-        print(f"\n{len(failing)} {FAILING_SEVERITY}-severity result(s); "
-              f"failing the job.", file=sys.stderr)
+        print(f"\n{len(failing)} NEW {FAILING_SEVERITY}-severity result(s); "
+              f"failing the job. Fix them, or -- with a reason written into "
+              f"docs/REVIEW-FINDINGS.md -- add them to "
+              f"{baseline_path.name}.", file=sys.stderr)
+        for finding in failing:
+            print(f"  {finding.key}", file=sys.stderr)
         return 1
-    print(f"\nNo {FAILING_SEVERITY}-severity results ({len(found)} total).")
+
+    baselined = sum(1 for f in found if f.key in baseline)
+    print(f"\nNo new {FAILING_SEVERITY}-severity results "
+          f"({len(found)} total, {baselined} baselined).")
     return 0
 
 
