@@ -102,6 +102,12 @@ before the clever passes: search for the *claim*, not the data —
 `verbatim`, `captured from`, `taken from a station`, `real point names`. Every
 single item of the second pass sat within a few lines of one of those phrases.
 
+Expect that grep to hit *this section*: the paragraphs below name a point, a
+loading dock and a floor numbering in order to say they were removed, and the
+line above lists the search terms themselves. A provenance scan matching its
+own instructions is the one false positive this document guarantees. Checking
+it costs a glance; assuming it costs the audit.
+
 What the second pass removed, all of it by substitution across every blob so
 that the tree and the history could not disagree:
 
