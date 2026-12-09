@@ -71,13 +71,74 @@ from the old history, and the stored Actions logs.
 
 **How this was verified.** Not by grepping each revision, which re-reads a blob
 once per commit containing it and misses blobs no commit references any more.
-Instead a single pass over every object in the store — 261 blobs, every version
-of every file that has ever existed — across seventeen pattern classes, plus a
-sweep of all 36 commit messages. Worth recording what that found *clean*: not
+Instead a single pass over every object in the store as it then stood — 265
+blobs, every version of every file that had ever existed, including four
+reachable from no commit — across seventeen pattern classes, plus a sweep of all
+36 commit messages. (The figures are the pre-rewrite ones; the same passes were
+re-run after each rewrite, and this paragraph is deliberately specific about
+which repository they describe, because a stale number in the document that
+certifies the audit is worse than no number.) Worth recording what that found
+*clean*: not
 one real IP address anywhere in the history, the RFC 5737 discipline having held
 throughout; no credentials (the single `BEGIN PRIVATE KEY` hit is a deliberate
 fake whose test asserts `describe()` redacts it); and only three binaries ever
 committed — the Gradle wrapper and two brand PNGs — with no metadata in them.
+
+**That verification was thorough and it was not enough.** It passed, and a
+second pass then found a fire-indicator-panel point list — a real building's
+life-safety layout, floor by floor — sitting in the current tree and therefore
+in every commit. The gap is worth stating precisely, because it is a property of
+the method rather than an oversight:
+
+> Every one of the seventeen pattern classes asks **what shape is this** — an
+> IP, a key, a path, a MAC. One further sweep asked **what is this named** — a
+> room, a place, an asset. Nothing asked **is this real**, and that was the only
+> question that mattered. A captured point name is byte-for-byte
+> indistinguishable from an invented one. The sole marker is a human sentence
+> nearby saying where it came from, and this repository had six of them.
+
+The fix is one `grep`, and it belongs in any future audit of this repository
+before the clever passes: search for the *claim*, not the data —
+`verbatim`, `captured from`, `taken from a station`, `real point names`. Every
+single item of the second pass sat within a few lines of one of those phrases.
+
+What the second pass removed, all of it by substitution across every blob so
+that the tree and the history could not disagree:
+
+- The fire-panel point list, in the tests **and** in `templates/fip.yaml`, which
+  ships with the add-on — remediating only the tests would have left the
+  disclosure in the product. Zone references replace the basement and level
+  designators; the standard panel and diesel-pump nomenclature stays, because
+  it describes every such panel and identifies none.
+- A captured alarm record: a live alarm-database key, a real point name, and
+  millisecond timestamps, which are a near-unique correlation key against any
+  other record of the same site. The structure is kept — the bug it guards is
+  real — and only the values changed.
+- Asset tags encoding the building's floor numbering, a loading dock, and one
+  switchboard's cumulative energy total.
+- Two area names that the first substitution pass missed, one carrying the
+  station's own misspelling.
+- The provenance sentences themselves, so that a future reader is not invited
+  to treat whatever is nearby as live data.
+
+One detail deserves recording because it is the sharpest thing in the audit.
+The timestamps had been deliberately sanitised to one fixed offset, and the
+station's timezone to a region that has never observed daylight saving — a
+careful and deliberately non-identifying choice. A single fixture was missed,
+and it carried an offset an hour further ahead, on dates after daylight saving
+had begun. The two cannot both be true, so the surviving offset relocated the
+site to a daylight-saving jurisdiction, and the care taken everywhere else is
+what made the omission legible. The literal values are left out here on
+purpose: naming them would hand back the inference this paragraph exists to
+record. **A partially applied sanitisation leaks more than none**,
+because the inconsistency is itself the signal.
+
+Counts were kept deliberately (they carry the reasoning in `areas.py`), on the
+basis that a count is less identifying than a name. That is true item by item
+and false in aggregate: once the floor numbers and area names were gone the
+counts described a building on no particular continent, but while they survived
+alongside, the counts worked as a *verifier* against an asset register. The
+decision stands only because the names went.
 
 ### 2. The add-on shares upstream's slug and version
 
