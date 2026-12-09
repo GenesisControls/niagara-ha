@@ -43,13 +43,27 @@ updates:
       # Tridium plugins are pinned at 7.6.20 / 7.6.3 in settings.gradle.kts
       # for Niagara 4.15, and Gradle 8 changed plugin resolution enough to
       # break them. Dependabot's first run proposed 7.6.4 -> 9.9.3, which
-      # would have broken the Niagara build for anyone who merged it, so the
-      # major line is ignored here rather than left to be caught in review.
+      # would have broken the Niagara build for anyone who merged it, so
+      # major AND minor are both ignored here rather than left to be caught
+      # in review. Patch updates (7.6.4 -> 7.6.5) stay allowed on purpose.
+      #
+      # The name MUST be "gradle-wrapper", and this is not cosmetic. It read
+      # "gradle" until this commit, and that rule never fired once: Dependabot
+      # builds the wrapper as a dependency literally named "gradle-wrapper"
+      # (dependabot-core, gradle/file_parser/distributions_finder.rb), and
+      # dependency-name is matched whole, anchored at both ends. Every other
+      # name in this ecosystem is a groupId:artifactId coordinate, so bare
+      # "gradle" cannot match anything that exists. It stayed valid YAML,
+      # raised no error, and silently protected nothing -- proven when a
+      # freshly created repository was handed a 9.9.3 wrapper PR within
+      # minutes. A typo here fails exactly as quietly, so
+      # .github/scripts/test_dependabot_config.py asserts the match instead
+      # of trusting the string.
       #
       # This comes out when Niagara ships plugins for a newer Gradle; at that
       # point the wrapper's distributionSha256Sum has to be updated from
       # Gradle's published .sha256 in the same commit.
-      - dependency-name: "gradle"
+      - dependency-name: "gradle-wrapper"
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"
