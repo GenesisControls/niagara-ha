@@ -1,24 +1,26 @@
 # CodeQL static analysis.
 #
-# GitHub code scanning is free for PUBLIC repositories, and for private ones
-# only with GitHub Advanced Security, which a personal account does not have.
-# On the first push here the analysis ran to completion and then failed at the
-# upload step: "Code scanning is not enabled for this repository."
-#
-# That is worth working around rather than accepting, because the analysis is
-# the expensive part and it had already finished -- the results existed and
-# only had nowhere to go. So `analyze` runs with `upload: never` and an output
-# directory, the SARIF is kept as a build artifact, and
-# .github/scripts/report_codeql.py reads it, writes a table to the job summary
-# and fails the job on an error-severity result. The effect is a CodeQL check
-# that reports something on a private repository rather than a red X that
-# means "not entitled".
-#
-# WHEN THIS REPOSITORY BECOMES PUBLIC: drop `upload: never` and `output:` and
-# delete the two steps after Analyze. The native integration is better in
-# every way -- annotations on the diff, alerts that track across commits, and
-# dismissal with a recorded reason -- and none of that is reachable from an
+# This repository is public, so code scanning is available and the SARIF is
+# uploaded natively: annotations on the diff, alerts that track across commits,
+# and dismissal with a recorded reason. None of that is reachable from an
 # artifact.
+#
+# It was not always so, and the shape of this file still shows it. While the
+# repository was private, `analyze` ran to completion and then failed at the
+# upload step with "Code scanning is not enabled for this repository" -- the
+# analysis is the expensive part and it had already finished, so the results
+# existed and only had nowhere to go. The workaround was `upload: never` plus
+# an output directory, the SARIF kept as an artifact, and
+# .github/scripts/report_codeql.py reading it to write a job-summary table.
+#
+# The upload is on now. The artifact and the report are KEPT rather than
+# deleted, which is a deliberate departure from what the note here used to
+# instruct, because they do one thing the native integration does not: the
+# script exits non-zero on an error-severity result, which fails the job and
+# blocks a merge. Code scanning raises an alert instead, and an alert stops
+# nothing unless somebody configures a branch rule to require it. Keeping both
+# costs one artifact upload per run; dropping the report would quietly trade a
+# gate for a notification.
 name: CodeQL
 
 on:
@@ -45,12 +47,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # java-kotlin covers the Niagara module under GenesisHaBridge/.
-        # It needs the proprietary Tridium jars to compile, which are not in
-        # this repository and cannot be, so autobuild will fail. It is listed
-        # as build-mode none so CodeQL analyses the source without building.
+        # java-kotlin covers the Niagara module under GenesisHaBridge/. It
+        # needs the proprietary Tridium jars to compile, which are not in this
+        # repository and cannot be, so autobuild WILL fail; build-mode none
+        # analyses the source without building and needs no jars.
+        #
+        # This paragraph described the entry for months while the entry itself
+        # was missing from the list below, so the Java was never scanned at
+        # all -- the comment read as a record of a decision that had not been
+        # carried out. Keep the prose and the list in step.
+        #
+        # Expect "Detected N Kotlin files that could not be processed without
+        # a build": build-mode none analyses Java only, and the Gradle DSL
+        # here is Kotlin (*.gradle.kts). That warning is the accepted cost of
+        # not having the jars. Do NOT answer it by switching to autobuild or
+        # manual -- that is the exact failure this entry exists to avoid. The
+        # Java under src/ is the write path that commands equipment, and it is
+        # what matters here; the build scripts are not.
         include:
           - language: python
+            build-mode: none
+          - language: java-kotlin
             build-mode: none
           - language: actions
             build-mode: none
@@ -73,9 +90,10 @@ jobs:
         uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
-          # Both of these come out when the repository goes public. See the
-          # note at the top of this file.
-          upload: never
+          # `upload` is left at its default, which is always -- that is the
+          # whole change now the repository is public. `output` stays so the
+          # two steps below can still keep and read the SARIF; the action
+          # uploads it from there as well, so this is both, not either.
           output: sarif-results
 
       - name: Keep the results
