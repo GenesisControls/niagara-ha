@@ -16,6 +16,16 @@
 # Deleting a line is how a fix becomes enforced. Do it in the same commit as
 # the fix.
 #
+# A DISMISSAL IN CODE SCANNING IS NOT A FIX, and does not retire a line here.
+# Five of these findings are dismissed in GitHub's code scanning, each with its
+# reasoning attached: the three py/path-injection as "false positive", the two
+# py/partial-ssrf as "won't fix" -- that dataflow is real, it just cannot leave
+# the station. report_codeql.py reads only the .sarif files and this file; it
+# never queries the code-scanning API. A dismissal is therefore invisible to
+# the gate. Delete those lines because GitHub shows them dismissed and the next
+# run fails the build on error-severity findings that nothing is left to
+# excuse. They go only when the code changes.
+#
 # Full triage, with the reasoning for each class, is in
 # docs/REVIEW-FINDINGS.md under "What CodeQL found".
 #
