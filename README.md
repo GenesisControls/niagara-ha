@@ -25,7 +25,8 @@ misleading — most of it is the path that was abandoned.
 |---|---|
 | oBIX bridge and Home Assistant integration (`bridge/`) | Complete and tested, **but not the route any more** |
 | BACnet datalink layer (`bacnet/`) | **Working.** BACnet/IP in normal, foreign-device and BBMD modes |
-| BACnet client (discover, read, write, COV) | Not started |
+| BACnet client — discover, read, priority array (`bacnet/src/client.py`) | **Working.** Addressed by device instance; 26 tests |
+| BACnet client — write at a priority, relinquish, COV | Not started |
 | BACnet server (publish HA entities as objects) | Not started |
 | Schedules, histories, alarm recipients | Requested, under evaluation |
 | End-to-end on the target controller | **Never run** |
@@ -76,7 +77,8 @@ code at all, which is why retiring the station module costs nothing here.
 | 0. Transport: oBIX or BACnet | [docs/DECISION-TRANSPORT.md](docs/DECISION-TRANSPORT.md) — **BACnet** |
 | 1. BACnet architecture and the BACnet/SC seam | [docs/ARCHITECTURE-BACNET.md](docs/ARCHITECTURE-BACNET.md) — datalink **done** |
 | 2. Rules every write obeys | [docs/WRITE-PATH.md](docs/WRITE-PATH.md) |
-| 3. BACnet client: discover, read, write at a priority, relinquish | not started |
+| 3a. BACnet client: discover, read, read the priority array | **done** |
+| 3b. BACnet client: write at a priority, relinquish by Null, COV | not started |
 | 4. BACnet server: publish HA entities as objects, COV | not started |
 | 5. Write-capable Home Assistant entities | [docs/ENTITIES.md](docs/ENTITIES.md) — shape **done**, data source to swap |
 
@@ -159,7 +161,7 @@ changed.
 
 | Path | What it is |
 |---|---|
-| `bacnet/` | The current direction. The datalink seam, and the BACnet client and server to come |
+| `bacnet/` | The current direction. The datalink seam, the client's read path, and the write path and server to come |
 | `docs/` | The decisions, the write rules, the architecture |
 | `bridge/` | Fork of the upstream oBIX read bridge, with a write path added. **Archived path** |
 | `tools/` | oBIX-era probe and installer scripts |

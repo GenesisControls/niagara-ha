@@ -278,6 +278,19 @@ Both are real losses. Neither is worth a signed module:
 Revisit only if a bench test shows contention actually happening, or if a site
 wants the station to police writes rather than trust the client.
 
+### Client before server
+
+**Settled 2026-12-16: the client half first.** This station's licence does
+carry BACnet export, so the client path is reachable today and needs nothing
+from the server half to be useful -- discover the station's objects, read them,
+and read the priority array to see which level is driving. It is also where the
+addressing discipline gets established, and everything above inherits it.
+
+The server half stays the strategic one, and the licensing argument for it is
+unchanged: with Home Assistant as the server the station is only ever a client,
+so no `export=true` is needed anywhere. It is not needed *here*, and it is the
+substantial half, so it waits.
+
 ### What went with it
 
 `GenesisHaBridge/`, `gradlew`, `gradlew.bat`, `build.gradle.kts`,

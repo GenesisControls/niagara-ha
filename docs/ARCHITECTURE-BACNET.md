@@ -14,7 +14,8 @@ document that reads as though it were would be worse than no document.
 | Datalink seam, BACnet/IP, three modes | **built, 77 tests** |
 | Device identity | **built** |
 | BACnet/SC | configurable, deliberately not buildable — blocked on the library |
-| Client half (discover, read, write, COV) | not started |
+| Client half: discover, read, priority array | **built, 26 tests** |
+| Client half: write at a priority, relinquish, COV | not started |
 | Server half (publish HA entities as objects) | not started |
 | Schedules, histories, alarm recipients | **evaluated, not started** — see [DECISION-SCHEDULES-TRENDS-ALARMS.md](DECISION-SCHEDULES-TRENDS-ALARMS.md) |
 
@@ -195,10 +196,29 @@ is the only real one.
 
 ## Still to build
 
-### Client half
-Discovery (Who-Is / I-Am), ReadProperty and ReadPropertyMultiple, WriteProperty
-at a configured priority, relinquish by writing Null, and COV subscriptions for
-change notification instead of polling.
+### Client half, the rest of it
+Discovery (Who-Is / I-Am), ReadProperty and the priority-array read are built,
+in `bacnet/src/client.py`. What is left is WriteProperty at a configured
+priority, relinquish by writing Null, and COV subscriptions instead of polling.
+
+Two things the read path settled, worth not re-deriving:
+
+**Addressing stays inside the seam without an abstraction.** bacpypes3's
+`read_property` and `write_property` both take an address, which is exactly
+what must not appear above `datalink.py`. The client takes a device *instance*
+and resolves it through bacpypes3's own `DeviceInfoCache`, so the address is
+never built here -- it arrives as an opaque value from an I-Am and goes
+straight back to the library. `discover` feeds that cache explicitly rather
+than relying on the unsolicited-I-Am handler, because the symptom of the
+handler not having run is a "device not found" for a device that answered.
+
+**An empty priority slot is falsy.** `PriorityValue(null=())` -- the
+prototype bacpypes3 fills a `PriorityArray` with -- has `null == ()`, while an
+occupied slot has `null is None`. So `if slot.null:` is wrong in the dangerous
+direction: every empty slot reads as occupied, level 1 always looks like it is
+driving, and Home Assistant concludes a safety level took the point when
+nothing holds it. `test_client.py` pins this against real `PriorityValue`
+objects, not a stand-in, so the library cannot quietly invert it.
 
 ### Server half
 Publish Home Assistant entities as BACnet objects: answer Who-Is with I-Am,
