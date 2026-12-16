@@ -27,7 +27,6 @@ misleading — most of it is the path that was abandoned.
 | BACnet datalink layer (`bacnet/`) | **Working.** BACnet/IP in normal, foreign-device and BBMD modes |
 | BACnet client (discover, read, write, COV) | Not started |
 | BACnet server (publish HA entities as objects) | Not started |
-| Niagara station module (`GenesisHaBridge/`) | A single type declaration. Builds; does nothing yet |
 | Schedules, histories, alarm recipients | Requested, under evaluation |
 | End-to-end on the target controller | **Never run** |
 
@@ -67,8 +66,8 @@ level is actually winning. [docs/WRITE-PATH.md](docs/WRITE-PATH.md) §0.
 BACnet also has **no self-expiring hold**. oBIX's `override` carried a duration
 and the station released it by itself. A BACnet priority holds until something
 writes Null, so a hold has to be expired by a refresh interval or a station
-watchdog instead — which is the one thing the pivot re-opened for the station
-module.
+watchdog instead. Home Assistant refreshing its own holds needs no station
+code at all, which is why retiring the station module costs nothing here.
 
 ## Plan
 
@@ -163,14 +162,12 @@ changed.
 | `bacnet/` | The current direction. The datalink seam, and the BACnet client and server to come |
 | `docs/` | The decisions, the write rules, the architecture |
 | `bridge/` | Fork of the upstream oBIX read bridge, with a write path added. **Archived path** |
-| `GenesisHaBridge/` | A Niagara station module. One type declaration so far |
 | `tools/` | oBIX-era probe and installer scripts |
 
-`GenesisHaBridge` was the station-side option, needed for a station-side
-dead-man release. The oBIX design did not need it, because `override`-with-
-duration expired itself. **BACnet has no timed override, so that question is
-open again** — a per-point station watchdog is one of the two ways to stop a
-hold lasting forever.
+There is no Niagara station module, and there will not be one. The station
+runs the **stock `bacnet` driver** and nothing custom; everything this project
+builds is on the Home Assistant side. See
+[docs/DECISION-TRANSPORT.md](docs/DECISION-TRANSPORT.md).
 
 ## Licence
 
@@ -179,19 +176,5 @@ MIT — see [LICENSE](LICENSE). `bridge/` is a fork of
 also MIT, whose original copyright notice is retained at
 [bridge/LICENSE](bridge/LICENSE).
 
-No Tridium Niagara software is included or redistributed here. The Niagara
-module compiles against jars from a local Niagara installation, which are
-proprietary and deliberately not committed.
-
-## Building the Niagara module
-
-It is a standalone Niagara build, deliberately not a folder inside `jace-modules`, so a build here can never
-bump `GenesisControls`' build number or overwrite its jar. Same conventions: version read from
-`niagara_home`, build number per target, unsigned twin for production signing, no-auto-install guard.
-
-```powershell
-.\gradlew :GenesisHaBridge-rt:jar
-```
-
-Jars land in `GenesisHaBridge/out/<version>/` — `dev-signed/`, `unsigned/`, and an empty `signed/` for the
-GENESISC-signed artifact. Nothing is installed automatically.
+No Tridium Niagara software is included or redistributed here, and nothing
+here compiles against it.

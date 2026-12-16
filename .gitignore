@@ -1,10 +1,4 @@
-.gradle/
 build/
-
-# out/ is deliberately OUTSIDE build/ so `gradlew clean` cannot throw away a jar that may be installed on a
-# controller - which is exactly why it needs an entry of its own here.
-out/
-GenesisHaBridge/out/
 
 local/
 *.log
@@ -18,6 +12,10 @@ __pycache__/
 # Built packages. Rebuilt from source; nothing here is the source of truth.
 dist/
 
-# Holds an absolute path to a local Niagara installation, so it is per-machine by
-# nature. Copy gradle.properties.example, or set NIAGARA_HOME in the environment.
+# Leftovers from the retired Niagara station module -- see
+# docs/DECISION-TRANSPORT.md. Nothing builds these any more and nothing in the
+# repository needs them; they stay ignored so the tree is clean until you
+# delete them off the machine.
+.gradle/
+GenesisHaBridge/
 /gradle.properties

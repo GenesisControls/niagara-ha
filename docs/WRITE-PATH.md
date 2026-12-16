@@ -78,7 +78,7 @@ routes, and they are not exclusive:
 | Route | How | Cost |
 |---|---|---|
 | **Client refresh** | Home Assistant rewrites its holds on an interval; the station releases the level when the writes stop | No station work, but depends on the station being configured to notice |
-| **Station watchdog** | A per-point timer in the station relinquishes level 14 after a quiet period | Station-side work, which is what `GenesisHaBridge/` exists for |
+| **Station watchdog** | A per-point timer in the station relinquishes level 14 after a quiet period | Station-side work, and the station now runs stock components only — so it has to be built from those, not from a custom module |
 
 Keep this in proportion: it is a **recovery** problem, not a safety one. A
 stuck hold at 14 still sits below station logic and cannot hurt the building —
@@ -86,8 +86,10 @@ it just quietly stops Home Assistant's own control from being releasable
 without someone intervening. That is an operational regression against oBIX,
 honestly recorded, not a hazard.
 
-It does, however, reopen the station-module question that
-[DECISION.md](DECISION.md) closed. Nothing else about the pivot does.
+It briefly reopened the station-module question that
+[DECISION.md](DECISION.md) closed. That is now settled the same way and for
+good: no custom module, stock `bacnet` only, expiry by client refresh. See
+[DECISION-TRANSPORT.md](DECISION-TRANSPORT.md).
 
 ## 3. Release is a first-class action
 

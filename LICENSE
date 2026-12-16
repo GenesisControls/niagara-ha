@@ -30,8 +30,6 @@ also MIT licensed. Its original copyright notice is retained verbatim at
 all copies and substantial portions of the work. `bridge/UPSTREAM.md` records
 the fork point and what has changed since.
 
-`gradle/wrapper/gradle-wrapper.jar` is the standard Gradle wrapper, Apache-2.0.
-
-No Tridium Niagara software is included or redistributed here. The Niagara
-module under `GenesisHaBridge/` compiles against jars from a local Niagara
-installation, which are proprietary and are deliberately not committed.
+No Tridium Niagara software is included or redistributed here, and nothing in
+this repository compiles against it: the station module that did was retired
+in favour of the stock BACnet driver. See `docs/DECISION-TRANSPORT.md`.

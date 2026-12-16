@@ -243,3 +243,46 @@ building.
    hour first. Both default to priorities that are wrong here — 8 is where
    station logic lives, 16 is below fallback — so neither is usable as shipped
    without changing that.
+
+## The station module is retired
+
+**Settled 2026-12-16: the stock `bacnet` driver on the station, no custom
+Niagara module, and the BACnet implementation on the Home Assistant side.**
+
+This closes the one question the pivot reopened. `GenesisHaBridge/` and its
+Gradle build are deleted rather than parked, because a build nobody runs is a
+build nobody maintains, and it was costing more than it returned:
+
+- It delivered **nothing**. Forty-six lines, one frozen enum -- and that enum
+  tracked *MQTT broker* states, scaffolding for a station-side MQTT client,
+  which needs a licence this station does not carry either. It was parked on a
+  branch already dead twice over.
+- It needed a local Niagara installation to build at all, because the Tridium
+  jars are proprietary and cannot be committed. A clone could not build it.
+- It would only ever have worked on a Genesis-controlled site. The stock
+  driver works on a customer's station, with nothing to sign or deploy.
+- It unlocked no licence. `bacnet` is already licensed here, which is the
+  whole reason oBIX was abandoned; a module buys nothing on that front.
+
+What a module would genuinely have bought, recorded so the trade is not
+re-litigated from memory: a **self-expiring hold**, and **refusal of level
+contention** -- the link nub oBIX got for free from the export descriptor.
+Both are real losses. Neither is worth a signed module:
+
+- Expiry is handled client-side. Home Assistant refreshes its holds on an
+  interval and the station releases when the writes stop. No station code.
+- Contention becomes engineering discipline, as recorded above. With Home
+  Assistant at 14 or 15, below station logic, a collision costs a hold that
+  does not release -- not a building that misbehaves.
+
+Revisit only if a bench test shows contention actually happening, or if a site
+wants the station to police writes rather than trust the client.
+
+### What went with it
+
+`GenesisHaBridge/`, `gradlew`, `gradlew.bat`, `build.gradle.kts`,
+`settings.gradle.kts`, `gradle/wrapper/`, `gradle.properties.example`, the
+`gradle` Dependabot ecosystem with the test that guarded its ignore rule, and
+the `java-kotlin` CodeQL matrix entry. No Java or Kotlin is tracked here any
+more, and nothing in the repository needs a Niagara installation to build or
+to test.

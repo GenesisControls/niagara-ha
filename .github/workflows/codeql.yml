@@ -47,27 +47,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # java-kotlin covers the Niagara module under GenesisHaBridge/. It
-        # needs the proprietary Tridium jars to compile, which are not in this
-        # repository and cannot be, so autobuild WILL fail; build-mode none
-        # analyses the source without building and needs no jars.
+        # python and actions only, and the absence of java-kotlin is on
+        # purpose: the Niagara station module was retired in favour of the
+        # stock BACnet driver, so no Java or Kotlin is tracked here any more
+        # and the entry would scan nothing while reporting a clean result for
+        # code that does not exist.
         #
-        # This paragraph described the entry for months while the entry itself
-        # was missing from the list below, so the Java was never scanned at
-        # all -- the comment read as a record of a decision that had not been
-        # carried out. Keep the prose and the list in step.
+        # Keep the prose and the list in step. This comment claimed java-kotlin
+        # was covered for months while the entry was missing from the list
+        # below, and the Java went unscanned the whole time -- a comment that
+        # records a decision nobody carried out is worse than no comment.
         #
-        # Expect "Detected N Kotlin files that could not be processed without
-        # a build": build-mode none analyses Java only, and the Gradle DSL
-        # here is Kotlin (*.gradle.kts). That warning is the accepted cost of
-        # not having the jars. Do NOT answer it by switching to autobuild or
-        # manual -- that is the exact failure this entry exists to avoid. The
-        # Java under src/ is the write path that commands equipment, and it is
-        # what matters here; the build scripts are not.
+        # If station-side code ever returns, re-add it with build-mode none.
+        # Not autobuild: that needs the proprietary Tridium jars, which cannot
+        # live in this repository, and it WILL fail.
         include:
           - language: python
-            build-mode: none
-          - language: java-kotlin
             build-mode: none
           - language: actions
             build-mode: none
